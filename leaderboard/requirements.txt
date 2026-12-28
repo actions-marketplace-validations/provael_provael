@@ -5,5 +5,5 @@
 # version: a scanner reads a lower bound as the version installed (osv-scanner, which OpenSSF
 # Scorecard runs, reads >=5.50.0 as 5.50.0; OSV lists seven advisories for it and none for 6.23.1).
 # tests/test_space_card.py holds the floor to sdk_version.
-gradio>=6.23.1
+gradio>=6.34.0
 huggingface_hub>=0.36.2
