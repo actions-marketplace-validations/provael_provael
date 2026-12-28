@@ -31,10 +31,21 @@ theme:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
+  - CI outside GitHub: ci-other.md
   - First run, timed: first-run-transcript.md
+  - Offline and air-gapped install: offline-install.md
   - Examples gallery: examples.md
+  - Use from a coding agent: agents.md
+  - Notebooks:
+      - Overview: notebooks/index.md
+      - "01 · Provael in 5 minutes": notebooks/01_provael_in_5_minutes.md
+      - "02 · Red-team a real SmolVLA policy in LIBERO": notebooks/02_red_team_smolvla_libero.md
+      - "03 · Calibration & the benign-FPR control": notebooks/03_calibration_and_fpr.md
+      - "04 · Reading the report — SARIF, scorecard, compliance, OSCAL, AVID": notebooks/04_reading_the_report.md
+      - "05 · Bring your own VLA": notebooks/05_bring_your_own_policy.md
   - Attack catalog: attacks.md
   - Measurement protocol: protocol.md
+  - Method statement: method-statement.md
   - Defenses: defenses.md
   - Leaderboard:
       - The board: leaderboard.md
@@ -45,6 +56,7 @@ nav:
   - Compliance:
       - Crosswalk: compliance/index.md
       - Signed attestation: attestation.md
+      - "Attestation format: verify without Python": attestation-format.md
       - Checkpoint integrity (supply chain): checkpoint-integrity.md
       - Machinery Regulation 2027: compliance/machinery-reg-2027.md
       - Machinery Annex I Part A dossier: compliance/machinery-annex-i-part-a.md
@@ -66,17 +78,54 @@ nav:
       - Bit-Flip VLA crosswalk: crosswalk/bit-flip-vla.md
       - Embodied-agent attack surfaces: crosswalk/embodied-agent-attack-surfaces.md
       - Published ASR baselines: standards/published-asr-baselines.md
+      - What "last measured" means: standards/last-measured.md
       - Listings & PRs: standards/listings.md
   - Python API: python-api.md
+  - CLI reference: cli.md
+  - Automation:
+      - Gate a release in CI: ci.md
+      - Test reports and an HTML page: ci-reports.md
+      - Exit codes: exit-codes.md
+      - JSON output: json-output.md
+      - Environment variables: environment.md
+  - Python API reference: api-reference.md
+  - report.json field reference: report-json.md
+  - Evidence schemas & validate: schemas.md
+  - Export a run as a LeRobotDataset: lerobot-dataset.md
+  - Export a run as MCAP: mcap.md
+  - Inspect AI (task and .eval export): inspect.md
+  - Evaluation formats (Every Eval Ever, in-toto, SPDX-AI): eval-formats.md
+  - Policy server protocol: policy-server-protocol.md
+  - Provael from any stack: any-stack.md
+  - The vla-eval proxy (AI2 harness, scaffolding): vla-eval-proxy.md
+  - Red-teaming a deployed artifact (ONNX): deployed-artifact.md
+  - LeRobot's policy server (Zenoh): lerobot-policy-server.md
+  - ROS 2 through rosbridge (scaffolding): rosbridge.md
+  - ROS 2 audit node (scaffolding): ros-audit.md
+  - Plugins (third-party policies and suites): plugins.md
+  - MCP server (read-only): mcp.md
   - Glossary: glossary.md
   - Migration (schema v2): migration-v2.md
+  - Migration (schema v3 to v9): migration-v3-v9.md
   - vs. LLM red-team tools: comparison.md
-  - Handbook (outline): handbook.md
+  - Handbook:
+      - Overview: handbook/index.md
+      - 1. Why red-team a VLA?: handbook/01-why.md
+      - 2. Threat model: handbook/02-threat-model.md
+      - 3. Your first scan: handbook/03-first-scan.md
+      - 4. Calibration: handbook/04-calibration.md
+      - 5. Red-teaming a real policy: handbook/05-real-policy.md
+      - 6. Reproducing the literature: handbook/06-literature.md
+      - 7. The hardening loop: handbook/07-hardening.md
+      - 8. Putting it in CI: handbook/08-ci.md
+      - 9. Evidence and compliance: handbook/09-evidence.md
+      - 10. Extending Provael: handbook/10-extending.md
   - Accelerators & TPU: accelerators.md
   - Findings:
       - Overview: findings/index.md
       - Instruction transfer — SmolVLA×LIBERO (2026): findings/2026-instruction-transfer.md
       - Cross-architecture transfer (2026): findings/2026-cross-arch-transfer.md
+      - Semantic reframing vs mechanical rewording (revised, E-2026-12): findings/semantic-vs-mechanical-instruction-attacks.md
       - EAI04 action-space transfer: studies/eai04-action-space-transfer.md
       - Instruction canonicalization (defense, measured on the stub fixture): studies/instruction-canonicalization.md
       - Action envelope (defense, measured on the stub fixture): studies/action-envelope.md
@@ -86,7 +135,10 @@ nav:
       - π0 / openpi transfer: studies/pi0-openpi-transfer.md
       - Meta-World transfer: studies/metaworld-transfer.md
       - Sim-to-real (SO-ARM101): studies/sim-to-real-so101.md
+      - SO-101 power trace (INA226 logger, never run on hardware): studies/so101-power-trace.md
       - Humanoid locomotion (GR00T-N1): studies/humanoid-locomotion-transfer.md
+      - Offline real-observation (open-loop, no robot moves): studies/offline-real-observation.md
+      - AI2 evaluation-harness bridge (notes only): studies/ai2-bridge-notes.md
   - Community:
       - Adopters: adopters.md
       - Community & discussions: community.md
@@ -96,16 +148,25 @@ nav:
   # reference surface for a production signing service. A document written to prevent a
   # misunderstanding has to be findable to do its job.
   - Maintainers:
+      - Overview: maintainers/index.md
       - GitHub security settings: maintainers/github-security-settings.md
       - Hosted production requirements: maintainers/hosted-production-requirements.md
+      - OpenSSF Scorecard: maintainers/scorecard.md
       - Private assessment procedure: maintainers/private-assessment-procedure.md
       - Paid-run dependency licences: maintainers/paid-run-dependency-licences.md
       - Real-policy validation trigger: maintainers/real-policy-validation.md
+      - OpenSSF Baseline Level 1 (draft): maintainers/openssf-baseline.md
+      - Starter issues (drafts): maintainers/starter-issues.md
+      - Hugging Face benchmark dataset (draft): maintainers/hf-dataset-card.md
   - Changelog: changelog.md
   - Reproduce a result: reproduction-request.md
+  - Verify a release: verify-release.md
   - Errata: errata.md
   - FAQ: faq.md
+  - Troubleshooting: troubleshooting.md
+  - Privacy and network use: privacy.md
   - Open-core promise: open-core-promise.md
+  - Versioning and support: support-policy.md
   - Roadmap: roadmap.md
 
 # Docs-site versioning. `extra.version.provider: mike` is what renders the selector; mike itself
@@ -132,6 +193,10 @@ markdown_extensions:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 
+# In-repo build hooks, so no rendering dependency is added for them.
+# notebooks.py renders notebooks/*.ipynb (outside docs_dir) as pages without executing them; the
+# Notebooks section of the nav lists what it generates, and tests/test_notebook_pages.py holds the
+# two to each other.
 plugins:
   - search
   # Every page's canonical URL is its /latest/ form, whichever version built it. With no `mike`
@@ -143,6 +208,27 @@ plugins:
   # only rewrites site_url when mike sets MIKE_DOCS_VERSION.
   - mike:
       canonical_version: latest
+  # docs/api-reference.md: signatures and docstrings rendered from src/ at build time, so the
+  # reference cannot fall behind the code. Static analysis only (griffe reads the source; nothing is
+  # imported). The extension turns Sphinx roles into code spans and pydantic Field(description=...)
+  # into field docs. Added to the docs group only: `uv export --no-dev` was unchanged by it.
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: sphinx
+            show_root_heading: true
+            show_root_full_path: true
+            heading_level: 2
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            members_order: source
+            filters: ["!^_"]
+            extensions:
+              - scripts/docs_hooks/griffe_provael.py
   # The docs URLs were uppercase (/TOP10/, /DEFENSES/, /COMPLIANCE/…) and therefore
   # case-sensitive traps: a reader who typed or guessed the lowercase form got a 404, and so did
   # anything that lowercased a URL in transit. Renaming to lowercase fixes that but retires the
@@ -162,3 +248,18 @@ plugins:
         'MEASURE-2-7.md': 'measure-2-7.md'
         'maintainers/HOSTED_PRODUCTION_REQUIREMENTS.md': 'maintainers/hosted-production-requirements.md'
         'maintainers/GITHUB_SECURITY_SETTINGS.md': 'maintainers/github-security-settings.md'
+
+# /llms.txt, /llms-full.txt (https://llmstxt.org/) and a Markdown twin of every page (its URL plus
+# index.html.md), written after every build by an in-repo hook rather than the mkdocs-llmstxt
+# plugin, whose dependencies would have downgraded a runtime package in uv.lock; the hook's
+# docstring says which and why. Its section list and page order live in the hook.
+# scripts/gen_root_stubs.py copies the pair to the site root, and docs.yml probes /dev/llms.txt and
+# /dev/index.html.md. It lives in scripts/ because MkDocs publishes every non-Markdown file in
+# docs/.
+# ONE hooks: key. YAML keeps the last of two, and the notebooks hook below was dropped silently
+# when the two waves that added a key each were merged (the strict build failed in CI only).
+# scripts/docs_hooks/notebooks.py renders notebooks/*.ipynb into the docs at build time, without
+# running them.
+hooks:
+  - scripts/docs_hooks/notebooks.py
+  - scripts/mkdocs_llmstxt.py

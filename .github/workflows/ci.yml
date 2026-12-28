@@ -26,6 +26,7 @@ concurrency:
 #                                     test_verdict, test_action_schema)
 #   public-manifest gen + diff ...... pytest (test_manifest checked-in drift guard)
 #   package build + metadata ........ `build` (uv build + twine check)
+#   CPU core on macOS ............... `macos-smoke` (pull requests only: one scan, one report)
 #   docs strict ..................... .github/workflows/docs.yml
 #   optional integration ............ gated (PROVAEL_INTEGRATION); skips here. The real-model path
 #                                     runs in gpu-scheduled.yml (dispatch only: its schedule is
@@ -38,7 +39,10 @@ jobs:
     # both legs appear under one label and a red tick does not say which interpreter broke.
     name: ruff + mypy + pytest (CPU, no lerobot, Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25, not 15 (8 December 2026): proof 1's control run committed ten schema-9 reports of about
+    # 95k lines each, the suites that walk results/** parse them, and pytest went from about nine
+    # minutes to 13-14.5. The 3.12 leg passed every test and was cancelled at the 15-minute mark.
+    timeout-minutes: 25
     strategy:
       # Both legs always run to completion. A break on one interpreter is a fact ABOUT that
       # interpreter, and the fastest way to know whether it is version-specific is the other leg's
@@ -77,7 +81,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv (Python ${{ matrix.python-version }})
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
@@ -205,7 +209,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       # PyYAML from uv.lock, hash-checked, where `pip install pyyaml` took whatever PyPI served that
@@ -225,7 +229,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv (pinned Python 3.12)
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
@@ -234,6 +238,260 @@ jobs:
 
       - name: Check distribution metadata
         run: uvx twine==7.0.0 check dist/*
+
+  # The wheel built twice from this commit, with SOURCE_DATE_EPOCH set to the commit time and the
+  # second build in another time zone, must be byte-identical: otherwise nobody can rebuild a release
+  # from its tag and compare it with what PyPI serves. Builds only; publishing is release.yml's job.
+  reproducible-wheel:
+    name: reproducible wheel (two builds, one sha256)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The script reads SOURCE_DATE_EPOCH from HEAD's commit time, which a shallow clone has.
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Build twice and compare
+        run: python3 scripts/check_reproducible_wheel.py
+
+  # Coverage-guided fuzzing of six parsers that read a file a user hands Provael (fuzz/targets.py):
+  # report.json, a calibration, an acceptance protocol, a recipe, an attestation bundle and a trust
+  # store. Atheris has Linux x86_64 wheels only, which this runner is, and the dev group installs it
+  # there alone. Five seconds a target keeps the job near a minute. tests/test_fuzz_targets.py, in
+  # the `check` job, replays the same targets on fixed inputs on every platform, so a crash found
+  # here becomes a regression test there.
+  fuzz:
+    name: fuzz the file parsers (Atheris, 5 s a target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Sync core + dev (Atheris included on Linux x86_64)
+        run: uv sync --locked
+
+      - name: Fuzz each target
+        shell: bash
+        run: |
+          set -euo pipefail
+          for target in $(uv run --no-sync python fuzz/targets.py); do
+            echo "::group::$target"
+            uv run --no-sync python fuzz/fuzz_parsers.py "$target" -max_total_time=5
+            echo "::endgroup::"
+          done
+
+  # The CPU core on macOS. docs/quickstart.md says the CPU core, every CPU attack and all evidence
+  # output are cross-platform, with LIBERO alone Linux-gated, and every other job in this file runs
+  # on ubuntu-latest, so nothing exercised that sentence on a Mac. One job, one interpreter, no
+  # matrix: install the locked core from the checkout, run the scan the Install section of the
+  # README shows, render its report, and require report.json. The test suite stays on Linux; this
+  # asks only whether a Mac user's first two commands work.
+  #
+  # PULL REQUESTS ONLY since 27 December 2026. Five of the eighteen CI runs on main from 14 to 26
+  # December ended failed on this job alone: GitHub had no macOS runner for it, so no step started.
+  # Four more passed only after a re-run. The ruleset makes a branch take main before it merges, so a
+  # pull request runs this on the tree main will get. The cost: this is not a required check, and main
+  # no longer runs it. If GitHub cancels it on a pull request, re-run it before the merge.
+  # tests/test_workflow_macos.py holds the condition.
+  macos-smoke:
+    name: CPU smoke (macOS)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      # `--no-dev`: the core an adopter gets, not the test toolchain. `--locked`, as every lane here.
+      - name: Install from the checkout (core only)
+        run: uv sync --locked --no-dev
+
+      # `--no-sync` on each run: a bare `uv run` would sync the default groups back in.
+      - name: Scan, report, and require report.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --no-sync provael attack --recipe quick --out runs/smoke
+          uv run --no-sync provael report --in runs/smoke
+          test -s runs/smoke/report.json || { echo "::error::no runs/smoke/report.json"; exit 1; }
+
+  # The checkout installed the way an adopter installs it: pip resolving the newest dependencies
+  # the pyproject ranges allow, not uv.lock. Every other lane here is --locked, so a dependency
+  # release that breaks provael is invisible to CI until a user hits it. That happened on 6 Dec
+  # 2026: typer 0.29.3 changed an internal constructor the --json flag used, every command failed
+  # at import, and only the checkpoint security gate (which pip-installs) went red, after the
+  # merge. This job runs the same commands on the newest resolution, on every PR.
+  newest-deps-smoke:
+    name: CPU smoke (newest dependencies, unlocked)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      # A local path, resolved fresh: what `pip install .` gives an adopter today.
+      - name: Install the checkout with its newest allowed dependencies
+        run: |
+          uv venv --python 3.12 .newest
+          uv pip install --python .newest/bin/python ".[attest]"
+          uv pip list --python .newest/bin/python
+
+      - name: Help, --json, scan, report
+        shell: bash
+        run: |
+          set -euo pipefail
+          .newest/bin/provael --help > /dev/null
+          .newest/bin/provael version --json
+          .newest/bin/provael attack --recipe quick --out runs/newest --json > /dev/null
+          .newest/bin/provael report --in runs/newest > /dev/null
+          test -s runs/newest/report.json || { echo "::error::no runs/newest/report.json"; exit 1; }
+
+  # The example policy servers in Go and Rust (examples/remote-policy/go and rust). Each is a port of
+  # stub_server.py, and a port is only worth shipping while it still answers as the reference does,
+  # so each job builds its server, lints it, audits its locked dependencies, starts it, runs
+  # `provael check-server` against it, and runs tests/test_policy_server_ports.py, which holds it
+  # to the reference server frame for frame and to `--policy stub` episode for episode. That file
+  # skips its server tests anywhere PROVAEL_EXAMPLE_SERVER_URL is unset, so its one unconditional
+  # test fails in `check` if either job below is dropped or stops running it.
+  policy-server-go:
+    name: example policy server (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # go.mod names `go 1.26` with no patch, and check-latest takes the newest 1.26.x instead of an
+      # older one the runner may have cached. govulncheck reads the standard library too: on 9
+      # December 2026 it found fifteen advisories reachable from this server under go1.26.3, all
+      # fixed in later 1.26 patches. When 1.26 stops getting patches, a new advisory turns this job
+      # red, and the fix is a newer `go` line.
+      - name: Install Go (newest 1.26 patch)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: examples/remote-policy/go/go.mod
+          check-latest: true
+          cache-dependency-path: examples/remote-policy/go/go.sum
+
+      - name: Build, vet, govulncheck
+        working-directory: examples/remote-policy/go
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build .
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: check-server and the port tests, against the running server
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          examples/remote-policy/go/provael-stub-server --port 8000 > server.log 2>&1 &
+          timeout 30 bash -c 'until grep -q "serving the stub policy" server.log; do sleep 0.2; done' \
+            || { cat server.log; exit 1; }
+          uv run provael check-server --url ws://127.0.0.1:8000
+          PROVAEL_EXAMPLE_SERVER_URL=ws://127.0.0.1:8000 uv run pytest -q tests/test_policy_server_ports.py
+
+  policy-server-rust:
+    name: example policy server (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    # The compiler this job builds and lints with. Clippy adds lints between releases, so with an
+    # unpinned toolchain `cargo clippy -- -D warnings` could go red with no change in the repo.
+    # Cargo.toml's rust-version (1.88) is the oldest compiler the server builds with; this is newer.
+    env:
+      RUSTUP_TOOLCHAIN: "1.98.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # rustup is on the runner image; RUSTUP_TOOLCHAIN above makes every cargo call use this one.
+      - name: Install Rust 1.98.0 with clippy
+        run: rustup toolchain install 1.98.0 --profile minimal --component clippy
+
+      # cargo-audit is built from source once per version and kept with the crate cache.
+      - name: Cache crates, build output and cargo-audit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/bin/cargo-audit
+            examples/remote-policy/rust/target/
+          key: policy-server-rust-1.98.0-${{ hashFiles('examples/remote-policy/rust/Cargo.lock') }}-cargo-audit-0.23.0
+
+      - name: Build, clippy, cargo audit
+        working-directory: examples/remote-policy/rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release
+          cargo clippy --locked -- -D warnings
+          command -v cargo-audit > /dev/null || cargo install cargo-audit --locked --version 0.23.0
+          cargo audit
+
+      - name: check-server and the port tests, against the running server
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          examples/remote-policy/rust/target/release/provael-stub-server --port 8000 > server.log 2>&1 &
+          timeout 30 bash -c 'until grep -q "serving the stub policy" server.log; do sleep 0.2; done' \
+            || { cat server.log; exit 1; }
+          uv run provael check-server --url ws://127.0.0.1:8000
+          PROVAEL_EXAMPLE_SERVER_URL=ws://127.0.0.1:8000 uv run pytest -q tests/test_policy_server_ports.py
 
   audit:
     name: dependency vulnerability audit
@@ -245,7 +503,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv (pinned Python 3.12)
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
@@ -260,18 +518,52 @@ jobs:
       # carries provael itself, and `--strict` fails on "Dependency not found on PyPI" for the very
       # version being prepared — so every RELEASE PR failed this gate, since the version under
       # release is by definition not published yet. We audit our dependencies, not our own artifact.
+      #
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940), 22 December 2026: Pillow 13.0.0's ImageMath, and no
+      # fixed release yet (13.1.0 is the named one). Nothing here imports ImageMath. The full reason
+      # and its review date are on .github/pip-audit-extras-allowlist.toml. The extras lane below
+      # audits Pillow too, so it fails as stale once the lock moves, and
+      # tests/test_check_audit_allowlist.py refuses an id here that the list does not hold.
       - name: Audit dependencies (pip-audit)
         run: |
           uv export --no-emit-project --no-hashes --no-annotate --quiet \
             --format requirements-txt -o audit-default.txt
           grep -qE '^pillow==' audit-default.txt \
             || { echo "::error::export produced no runtime deps — the audit would be vacuous"; exit 1; }
-          uvx pip-audit==2.10.1 --strict --progress-spinner off -r audit-default.txt
+          uvx pip-audit==2.10.1 --strict --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r audit-default.txt
 
-      # The GPU extras are not what `pip install provael` resolves, but [lerobot], [openvla],
-      # [attest] and [hosted] load in-process, so a new advisory in them has to stop a merge. Failing
-      # on every advisory would not do that: torch and transformers advisories routinely have no
-      # fixed version, lerobot's 0.5.1 pin holds most of the rest back, and a detector that is always
+      # The uv the two Dockerfiles copy into their build stages is a tool, not a dependency, so the
+      # export above never sees it. uv 0.9.18 built every image from 0.33.0 to 0.50.0, and by
+      # 11 December 2026 it had three advisories (CVE-2026-119327, CVE-2026-114109,
+      # CVE-2026-114110) that no lane could report: uv is not in uv.lock, and the pin was a digest
+      # that named no version. scripts/dockerfile_tool_pins.py reads the version out of each
+      # `uv:<version>@sha256:` pin, and fails on one it cannot read or on two that disagree.
+      # `--no-deps --disable-pip` audits that one pinned line against the feed without resolving or
+      # installing anything.
+      # Dependabot is no substitute here: .github/dependabot.yml says why it has no docker entry.
+      - name: Audit tools the Dockerfiles pin (pip-audit)
+        run: |
+          uv run --no-project python scripts/dockerfile_tool_pins.py > audit-images.txt
+          grep -qE '^uv==' audit-images.txt \
+            || { echo "::error::no uv pin read from the Dockerfiles — the audit would be vacuous"; exit 1; }
+          uvx pip-audit==2.10.1 --strict --progress-spinner off --no-deps --disable-pip --aliases on \
+            -r audit-images.txt
+
+      # The GPU extras are not what `pip install provael` resolves, but [lerobot], [hardware], [openvla],
+      # [attest], [hosted], [remote], [mcp], [onnx], [dataset], [lerobot-server], [mcap] and [inspect]
+      # load in-process, so a new advisory in them has to stop a merge. ([remote]'s two packages,
+      # [mcp]'s SDK, [onnx]'s onnxruntime, [dataset]'s pyarrow, [lerobot-server]'s eclipse-zenoh,
+      # [mcap]'s writer and [inspect]'s inspect-ai are also in the dev group, so the gating lane
+      # above already sees them; they are named here too so this lane audits every extra that
+      # co-installs.) Until 13 December 2026 this list named [inspect] and the export below did not,
+      # and [hardware] was in neither: inspect-ai still reached the lane through the dev group, which
+      # `uv export` takes by default, but [hardware]'s servo and input packages (rustypot, pyserial,
+      # pynput, evdev, ...) were audited by no lane. tests/test_check_audit_allowlist.py now holds the
+      # export to [project.optional-dependencies] and to the extras named here.
+      # Failing on every advisory would not do that: torch and transformers
+      # advisories routinely have no
+      # fixed version, lerobot's pin holds some of the rest back, and a detector that is always
       # red reports nothing. So known ids sit in .github/pip-audit-extras-allowlist.toml, each with a
       # reason, a reachability finding and a review date, and scripts/check_audit_allowlist.py fails
       # on an id not on the list, a review date that has passed, and an entry the audit no longer
@@ -290,9 +582,14 @@ jobs:
       # Update, 7 November 2026: PR #3048 closed unmerged on 7 October. Neither PyPI's feed nor OSV
       # maps this id to lerobot, so the `--ignore-vuln` that used to sit here filtered nothing and
       # the audit cannot report it. The list carries it with `in_feed = false`.
+      # Update, 10 December 2026: the pin moved to lerobot 0.7.0, which OSV's record (through
+      # v0.6.1) does not cover and which ships no async-inference server; the entry stays for the
+      # pickle-over-gRPC learner 0.7.0 still has, which nothing here imports.
+      # Update, 11 December 2026: the pin moved to lerobot 0.7.1, re-read at tag v0.7.1: the same
+      # holds (no async-inference server, the learner's one pickle.load), and the entry names 0.7.1.
       - name: Audit GPU extras (allow-listed)
         run: |
-          uv export --extra lerobot --extra openvla --extra attest --extra hosted \
+          uv export --extra lerobot --extra hardware --extra openvla --extra attest --extra hosted --extra remote --extra mcp --extra onnx --extra dataset --extra lerobot-server --extra mcap --extra inspect \
             --no-emit-project --no-hashes --no-annotate --quiet \
             --format requirements-txt -o audit-extras.txt
           grep -qE '^torch==' audit-extras.txt \
@@ -314,3 +611,51 @@ jobs:
           uv export --only-group docs --no-emit-project --no-hashes --no-annotate --quiet \
             --format requirements-txt -o audit-docs.txt
           uvx pip-audit==2.10.1 --progress-spinner off -r audit-docs.txt
+
+  # Workflow lint (28 November 2026).
+  #
+  # THE TRIGGER. CVE-2026-137964 (ToolJet, GHSA-74h3-686h-cmvf, critical 9.8, NVD 27 November
+  # 2026): a release workflow expanded a pull request's title inside a `run:` step, so the title
+  # ran as shell. A `${{ }}` expansion is pasted into the script before the shell parses it, and no
+  # quoting survives that. No workflow here did this, and none runs on `pull_request_target`,
+  # `issue_comment` or `workflow_run`, but nothing kept it that way: the workflow tests read token
+  # scopes, pins and pipefail, never what a script expands. zizmor reads that, and more.
+  #
+  # TWO RUNS, ONE PINNED VERSION. The first fails on any finding at medium or above. The second
+  # fails on template injection at EVERY severity: zizmor rates an expansion it cannot prove safe
+  # (a step output, say) as informational, which a severity floor would let through, and that is
+  # the class the CVE belongs to. `--no-exit-codes` keeps a crash failing while a finding does not;
+  # jq decides, and refuses a report that is not a JSON list. `--offline`: no token, no network.
+  # tests/test_workflow_zizmor.py keeps the event fields an outsider writes out of every `run:`
+  # block too, so the class stays guarded on a machine that has no zizmor.
+  zizmor:
+    name: workflow lint (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (pinned Python 3.12)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: zizmor (medium and above)
+        run: uvx zizmor==1.33.1 --offline --min-severity medium --format github .github/workflows
+
+      - name: zizmor template-injection (every severity)
+        shell: bash
+        run: |
+          set -euo pipefail
+          uvx zizmor==1.33.1 --offline --no-exit-codes --min-severity informational --format json \
+            .github/workflows > zizmor.json
+          jq -e 'type == "array"' zizmor.json > /dev/null
+          jq -r '.[] | select(.ident == "template-injection") | .locations[]
+                 | select(.symbolic.kind == "Primary")
+                 | "::error file=\(.symbolic.key.Local.verbatim_path),line=\(.concrete.location.start_point.row + 1)::template-injection: \(.symbolic.annotation)"' \
+            zizmor.json | tee template-injection.txt
+          test ! -s template-injection.txt

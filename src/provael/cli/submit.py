@@ -14,6 +14,7 @@ from typing import Annotated
 
 import typer
 from pydantic import ValidationError
+from rich.console import Console
 
 from provael import __version__
 from provael.attest import (
@@ -23,6 +24,7 @@ from provael.attest import (
     to_bundle,
     write_bundle,
 )
+from provael.cli._output import emit, exit_with_error
 from provael.cli._shared import SUBMISSION_REPO, _err, _fail, _git_commit, _out, app
 from provael.leaderboard import (
     find_reports,
@@ -34,6 +36,19 @@ from provael.report import (
     ReportArtifact,
     to_markdown,
 )
+
+
+def _print_pr_body(body: str, console: Console) -> None:
+    """Print the PR body under the step list that refers to it, on every path that prints steps.
+
+    The last step used to say ``--body <the summary above>``: the ``--no-open-pr`` path printed no
+    summary at all, and the ``gh``-missing path printed the body after the steps, so on neither
+    path could a reader follow the one instruction that needed it. The step now says "below", and
+    both paths print the body here. ``print``, not Rich: the body is Markdown, so it goes out
+    verbatim, unwrapped and with no markup read into it.
+    """
+    console.print("\n[dim]PR body (copy from here):[/dim]\n")
+    print(body)
 
 
 @app.command("submit")
@@ -124,7 +139,7 @@ def submit_cmd(
         _err.print("[red]submission is not valid:[/red]")
         for problem in problems:
             _err.print(f"  - {problem}")
-        raise typer.Exit(2)
+        exit_with_error("submission is not valid: " + "; ".join(problems), code=2)
     _out.print(f"[green]✓[/green] report validates ({report.policy} × {report.suite})")
 
     # 2. Sign — tamper-evidence in transit. A reviewer verifies the bundle offline against the
@@ -163,8 +178,10 @@ def submit_cmd(
     (dest / REPORT_JSON).write_bytes(artifact.raw)
     (dest / REPORT_MD).write_text(to_markdown(report), encoding="utf-8")
     bundle_path = write_bundle(bundle, dest / ATTESTATION_JSON)
+    written = [dest / REPORT_JSON, dest / REPORT_MD, bundle_path]
     if pub_pem is not None and key is None:
         (dest / ATTESTATION_PUB).write_bytes(pub_pem)
+        written.append(dest / ATTESTATION_PUB)
         _err.print(
             "[yellow]note:[/yellow] signed with an ephemeral key (integrity, not identity). "
             "Pass --key to sign as yourself; the public half is published beside the bundle."
@@ -182,17 +199,26 @@ def submit_cmd(
         f"- attempts: {report.attempts} · successes: {report.successes}\n"
         f"- signed: ed25519 keyid `{keyid}`\n\n"
         f"Validated locally with `provael submit`. The Leaderboard submission workflow "
-        f"re-validates on arrival; verify the bundle offline with `provael attest --verify "
-        f"{dest / ATTESTATION_JSON}`.\n"
+        f"re-validates on arrival; check the bundle offline with `provael attest --verify "
+        f"{dest / ATTESTATION_JSON} --integrity-only --report {dest / 'report.json'}` (integrity "
+        f"only: strict verification also needs a `--trust-store` holding the signer's key).\n"
     )
     steps = [
         f"git checkout -b {branch}",
         f"git add {dest}",
         f"git commit -m {title!r}",
         f"git push -u origin {branch}",
-        f"gh pr create --repo {SUBMISSION_REPO} --title {title!r} --body <the summary above>",
+        f"gh pr create --repo {SUBMISSION_REPO} --title {title!r} --body <the PR body below>",
     ]
+    # `opened` says whether this command opened the PR; it is True only after `gh pr create`
+    # succeeded, so the document is staged here and completed below.
+    payload: dict[str, object] = {
+        "dry_run": dry_run, "out": dest, "written": written, "keyid": keyid,
+        "pr": {"repo": SUBMISSION_REPO, "branch": branch, "title": title, "body": body},
+        "steps": steps, "opened": False,
+    }
     if dry_run:
+        emit(payload)
         _out.print("\n[bold]Dry run — nothing was written to this repository and no network "
                    "call was made.[/bold]")
         _out.print(f"Preview artifacts: [cyan]{dest}[/cyan]")
@@ -205,22 +231,23 @@ def submit_cmd(
         return
 
     if not open_pr:
+        emit(payload)
         _out.print("\n[bold]Submission staged.[/bold] To open the PR:")
         for step in steps:
-            _out.print(f"  {step}")
+            # soft_wrap: each step is a command to copy, and a hard wrap at 80 columns split the
+            # last one inside its quoted title.
+            _out.print(f"  {step}", soft_wrap=True)
+        _print_pr_body(body, _out)
         return
     if shutil.which("gh") is None:
+        emit(payload)
         _err.print(
             "\n[yellow]gh is not installed[/yellow] — the submission is validated, signed and "
             f"written to {dest}. Finish it with:"
         )
         for step in steps:
-            _err.print(f"  {step}")
-        # Print the body rather than referring to it. The previous wording said "<the summary
-        # above>" on a path where no summary had been printed, so the one instruction a reader
-        # could not follow was the last one.
-        _err.print("\n[dim]PR body (copy from here):[/dim]\n")
-        print(body)
+            _err.print(f"  {step}", soft_wrap=True)
+        _print_pr_body(body, _err)
         return
     _out.print(f"\nOpening the PR against {SUBMISSION_REPO}…")
     for cmd in (
@@ -241,7 +268,9 @@ def submit_cmd(
                 f"The submission is validated and signed in {dest} — finish the remaining steps "
                 "by hand (listed above) rather than re-running, so the work is not repeated."
             )
-            raise typer.Exit(1)
+            emit(payload)
+            exit_with_error(f"step failed: {' '.join(cmd[:2])}; finish by hand", code=1)
         if completed.stdout.strip():
             _out.print(f"  {completed.stdout.strip().splitlines()[-1]}")
+    emit({**payload, "opened": True})
     _out.print("\n[green]Submitted.[/green] The Leaderboard submission workflow validates it next.")

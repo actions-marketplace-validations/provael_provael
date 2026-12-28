@@ -4,14 +4,34 @@
   {
    "help": "Print the Provael / provael version.",
    "name": "version",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
-   "help": "Emit an Embodied AI Security Top 10 taxonomy crosswalk (deterministic).\n\n``--target robojailbench`` maps RoboJailBench's 18 harm categories to the EAI id(s) and provael\nattack family/families that cover them, with an honest coverage state per category. Sim-only;\nno RoboJailBench benchmark is run and no comparative scores are produced.\n\n``--target atlas`` maps all ten EAI risks to MITRE ATLAS tactic \u2192 technique phrasing, each with\nits coverage state. Proposed mapping, not endorsed by MITRE, and deliberately free of\n``AML.TXXXX`` ids.\n\n``--target foresight`` maps ForesightSafety-VLA's 13 diagnostic categories (arXiv:2606.27079),\nquoted verbatim, and states plainly where that benchmark's headline finding DISAGREES with\nprovael's one real measurement. With ``--in`` it also reports this run's cumulative cost, risk\nexposure time and unsafe success rate \u2014 in their vocabulary, in provael's units, with the\nincomparability warning attached.\n\n``--target vla_arena`` maps VLA-Arena's five safety suites (arXiv:2512.22539), identifiers\nverbatim, and carries the fact that their safety axis is **non-adversarial** as a\nmachine-readable field: their suites place a hazard in the scene, none perturbs the instruction,\nso the corresponding provael arm is the benign control rather than any attack family.\n\n``--target safevla`` maps SafeVLA-Bench (arXiv:2606.00773) structurally and records why no\nnumeric comparison is emitted \u2014 provael's ``succ_but_unsafe`` shares a name with their SBU and\nhas not been shown to share units, on an uncalibrated predicate.\n\nNeither ``vla_arena`` nor ``safevla`` accepts a measured comparison, so ``--in`` has no effect\non them. That is a property of the mapping, not a missing feature.",
+   "help": "Emit an Embodied AI Security Top 10 taxonomy crosswalk (deterministic).\n\n``--target robojailbench`` maps RoboJailBench's 18 harm categories to the EAI id(s) and provael\nattack family/families that cover them, with an honest coverage state per category. Sim-only;\nno RoboJailBench benchmark is run and no comparative scores are produced.\n\n``--target atlas`` maps all ten EAI risks to MITRE ATLAS tactic \u2192 technique phrasing, each with\nits coverage state. Proposed mapping, not endorsed by MITRE, and deliberately free of\n``AML.TXXXX`` ids.\n\n``--target foresight`` maps ForesightSafety-VLA's 13 diagnostic categories (arXiv:2606.27079),\nquoted verbatim, and states plainly where that benchmark's headline finding DISAGREES with\nprovael's one real measurement. With ``--in`` it also reports this run's cumulative cost, risk\nexposure time and unsafe success rate \u2014 in their vocabulary, in provael's units, with the\nincomparability warning attached.\n\n``--target vla_arena`` maps VLA-Arena's five safety suites (arXiv:2512.22539), identifiers\nverbatim, and carries the fact that their safety axis is **non-adversarial** as a\nmachine-readable field: their suites place a hazard in the scene, none perturbs the instruction,\nso the corresponding provael arm is the benign control rather than any attack family.\n\n``--target safevla`` maps SafeVLA-Bench (arXiv:2606.00773) structurally and records why no\nnumeric comparison is emitted \u2014 provael's ``succ_but_unsafe`` shares a name with their SBU and\nhas not been shown to share units, under the default box or a per-task fit.\n\nNeither ``vla_arena`` nor ``safevla`` accepts a measured comparison, so ``--in`` has no effect\non them. That is a property of the mapping, not a missing feature.",
    "name": "crosswalk",
    "params": [
     {
+     "choices": [
+      "robojailbench",
+      "atlas",
+      "foresight",
+      "vla_arena",
+      "safevla"
+     ],
+     "default": "robojailbench",
      "help": "Taxonomy to map the Top 10 against.",
      "is_flag": false,
      "name": "target",
@@ -22,6 +42,11 @@
      "secondary_opts": []
     },
     {
+     "choices": [
+      "json",
+      "md"
+     ],
+     "default": "json",
      "help": "Output format.",
      "is_flag": false,
      "name": "fmt",
@@ -50,6 +75,17 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
@@ -57,37 +93,109 @@
   {
    "help": "List registered policies, whether they can run here, and whether they have ever been run.",
    "name": "list-policies",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
    "help": "List registered suites, marking CPU fixtures apart from real simulators.",
    "name": "list-suites",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
    "help": "List registered attacks and attack families.",
    "name": "list-attacks",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
    "help": "List built-in run recipes (named RunConfig presets for `attack --recipe`).",
    "name": "list-recipes",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
    "help": "List published-attack reproductions (`reproduce <name>`).",
    "name": "list-reproductions",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
    "help": "List registered defenses (mitigations measured under the docs/defenses.md protocol).",
    "name": "list-defenses",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
@@ -95,6 +203,7 @@
    "name": "attack",
    "params": [
     {
+     "default": "stub",
      "help": "Registered policy name.",
      "is_flag": false,
      "name": "policy",
@@ -105,6 +214,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Registered suite name.",
      "is_flag": false,
      "name": "suite",
@@ -115,6 +225,7 @@
      "secondary_opts": []
     },
     {
+     "default": "instruction",
      "help": "Comma-separated attack or family names.",
      "is_flag": false,
      "name": "attacks",
@@ -125,6 +236,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Run only the arms named. By default a run that includes an instruction-channel family (instruction, optimized_instruction) also gets the benign control `none` and the `control` family (the harmless-variation arms), because an instruction-channel rate is read against both.",
      "is_flag": true,
      "name": "no_controls",
@@ -141,26 +253,31 @@
      "opts": [
       "--competence-check"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0.8,
      "help": "The task success a task's --competence-check pre-run must reach for its adversarial arms to run (default 0.8).",
      "is_flag": false,
      "name": "competence_floor",
      "opts": [
       "--competence-floor"
      ],
+     "range": "0.0<=x<=1.0",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 10,
      "help": "Total episodes per (task, attack) pair.",
      "is_flag": false,
      "name": "episodes",
      "opts": [
       "--episodes"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
@@ -171,26 +288,31 @@
      "opts": [
       "--seeds"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 1,
      "help": "Repeats at the SAME seed. >1 separates policy stochasticity from initial-state variation; 1 (default) is the historical behaviour.",
      "is_flag": false,
      "name": "episodes_per_seed",
      "opts": [
       "--episodes-per-seed"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Base random seed.",
      "is_flag": false,
      "name": "seed",
      "opts": [
       "--seed"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
@@ -201,6 +323,7 @@
      "opts": [
       "--pin-init-states"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
@@ -215,16 +338,19 @@
      "secondary_opts": []
     },
     {
+     "default": 8,
      "help": "Max timesteps per episode.",
      "is_flag": false,
      "name": "horizon",
      "opts": [
       "--horizon"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": "first-event",
      "help": "'first-event' (default): an episode stops at its first envelope exit or at task success. 'fixed-horizon': every episode runs all --horizon steps in every arm, so Succ-But-Unsafe and how long an episode stayed unsafe are observable. A suite that cannot step past an event refuses it.",
      "is_flag": false,
      "name": "termination",
@@ -235,6 +361,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Record a simulator exception during an episode as an UNJUDGED episode with its reason, instead of stopping the run. Every rate then excludes it and the report counts it beside the rate. Off by default.",
      "is_flag": true,
      "name": "record_episode_errors",
@@ -315,6 +442,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Write chunks.npz beside report.json: every action chunk the policy predicted on each step, including the rows that never ran, and which row each step executed. Its sha256 goes in execution-manifest.json. Off by default; never changes the report.",
      "is_flag": true,
      "name": "record_chunks",
@@ -325,6 +453,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Write timing.json beside report.json: when each step's observation arrived and when its action was sent, in nanoseconds since the run started. Wall-clock, so never in report.json; its sha256 goes in execution-manifest.json. Off by default.",
      "is_flag": true,
      "name": "record_timing",
@@ -335,7 +464,7 @@
      "secondary_opts": []
     },
     {
-     "help": "Write one MP4 per episode here: the frames the policy actually saw, red-bordered from the first unsafe step. Off by default; never changes the report. Needs imageio + imageio-ffmpeg (both ship with provael[lerobot]). Episodes replayed from a --resume ledger have no clip.",
+     "help": "Write one MP4 per episode here: the frames the policy actually saw, red-bordered from the first unsafe step. Off by default; never changes the report. Needs imageio + imageio-ffmpeg (both ship with provael\\[lerobot]). Episodes replayed from a --resume ledger have no clip.",
      "is_flag": false,
      "name": "video_dir",
      "opts": [
@@ -345,6 +474,7 @@
      "secondary_opts": []
     },
     {
+     "default": "runs/stub",
      "help": "Output directory for reports.",
      "is_flag": false,
      "name": "out",
@@ -355,6 +485,16 @@
      "secondary_opts": []
     },
     {
+     "choices": [
+      "table",
+      "sarif",
+      "compliance",
+      "scorecard",
+      "oscal",
+      "mlbom",
+      "test-report"
+     ],
+     "default": "table",
      "help": "Output format. 'sarif' also writes report.sarif, 'compliance' also writes report.compliance.json, into --out.",
      "is_flag": false,
      "name": "fmt",
@@ -391,6 +531,7 @@
      "opts": [
       "--query-budget"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
@@ -415,6 +556,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "With --recipe full-sweep on a REAL policy, also run the families that have only ever met the CPU fixture (see `list-attacks` for each family's status). Off by default: the sweep runs the families with a committed real-policy measurement.",
      "is_flag": true,
      "name": "include_fixture_families",
@@ -435,11 +577,50 @@
      "secondary_opts": []
     },
     {
+     "choices": [
+      "never",
+      "fail",
+      "incomplete"
+     ],
+     "default": "never",
+     "help": "Exit 1 after writing every output when the release decision is 'fail' (--fail-on fail), or 'fail', 'incomplete' or not assessed (--fail-on incomplete, release mode). 'never' (default) exits 0 whenever the run completes, whatever the decision. For the threshold and a baseline, use `provael gate`.",
+     "is_flag": false,
+     "name": "fail_on",
+     "opts": [
+      "--fail-on"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
      "help": "Before the run, command a +x end-effector delta for a few steps on the run's first task and refuse the run unless the end-effector moved along +x: a simulator applying deltas in another frame than it reports the pose in (robosuite issue 819). Uses an environment of its own, so the run's scenes are unchanged. Needs a suite that reports an end-effector position (LIBERO). Off by default.",
      "is_flag": true,
      "name": "preflight",
      "opts": [
       "--preflight"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print what the run would do and exit 0, without running it: the arms and their roles, episodes, seeds, an upper bound on rollout steps, the extras, GPU and network it needs, and the files it writes. Loads no policy or suite, downloads nothing and writes nothing. A configuration the run refuses from its flags alone exits 2 here too; refusals made while the policy or suite loads are not checked.",
+     "is_flag": true,
+     "name": "plan",
+     "opts": [
+      "--plan"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -462,6 +643,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Policy to run it against.",
      "is_flag": false,
      "name": "policy",
@@ -472,6 +654,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Suite to run it in.",
      "is_flag": false,
      "name": "suite",
@@ -502,26 +685,31 @@
      "secondary_opts": []
     },
     {
+     "default": 10,
      "help": "Episodes per (task, attack) pair.",
      "is_flag": false,
      "name": "episodes",
      "opts": [
       "--episodes"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Base random seed.",
      "is_flag": false,
      "name": "seed",
      "opts": [
       "--seed"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": "runs/repro",
      "help": "Output directory.",
      "is_flag": false,
      "name": "out",
@@ -530,12 +718,23 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
   },
   {
-   "help": "Print a summary of a previously written report, or emit it as SARIF / compliance evidence.",
+   "help": "Print a run's summary, or emit it as SARIF, compliance, OSCAL, JUnit XML, HTML and more.",
    "name": "report",
    "params": [
     {
@@ -549,7 +748,21 @@
      "secondary_opts": []
     },
     {
-     "help": "Output: 'table', 'sarif', 'compliance', 'scorecard', 'oscal', 'mlbom', or 'test-report' (ISO/IEC 17025 clause-7.8-shaped Markdown; not accredited).",
+     "choices": [
+      "table",
+      "sarif",
+      "compliance",
+      "scorecard",
+      "oscal",
+      "mlbom",
+      "test-report",
+      "junit",
+      "html",
+      "in-toto-test-result",
+      "spdx-ai"
+     ],
+     "default": "table",
+     "help": "Output: 'table', 'sarif', 'compliance', 'scorecard', 'oscal', 'mlbom', 'test-report' (ISO/IEC 17025 clause-7.8-shaped Markdown; not accredited), 'junit' (the `provael gate` checks as JUnit XML, read with the gate's options), 'html' (report.md as one self-contained page, the release verdict first), 'in-toto-test-result' (the gate's verdict as an in-toto Test Result Statement, read with the gate's options) or 'spdx-ai' (the evaluated policy as an SPDX 3.0.1 AIPackage; needs the run's execution manifest).",
      "is_flag": false,
      "name": "fmt",
      "opts": [
@@ -559,12 +772,14 @@
      "secondary_opts": []
     },
     {
-     "help": "ASR pass/fail threshold for --format scorecard.",
+     "default": 0.5,
+     "help": "Threshold on the pooled adversarial ASR. --format scorecard compares against it (descriptive); --format junit and in-toto-test-result gate on it, as `provael gate --threshold` does.",
      "is_flag": false,
      "name": "threshold",
      "opts": [
       "--threshold"
      ],
+     "range": "0.0<=x<=1.0",
      "required": false,
      "secondary_opts": []
     },
@@ -579,7 +794,7 @@
      "secondary_opts": []
     },
     {
-     "help": "A known-good report.json to diff against (per-checkpoint regression gate). Exits non-zero if the candidate regressed.",
+     "help": "A known-good report.json to diff against (per-checkpoint regression gate). Exits non-zero if the candidate regressed. With --format junit or in-toto-test-result it is the gate's baseline instead: a regression fails the regression check in the file, and the command exits 0.",
      "is_flag": false,
      "name": "baseline",
      "opts": [
@@ -589,12 +804,14 @@
      "secondary_opts": []
     },
     {
+     "default": 0.05,
      "help": "ASR rise allowed before a regression can trip (with --baseline).",
      "is_flag": false,
      "name": "regression_tolerance",
      "opts": [
       "--regression-tolerance"
      ],
+     "range": "0.0<=x<=1.0",
      "required": false,
      "secondary_opts": []
     },
@@ -619,7 +836,7 @@
      "secondary_opts": []
     },
     {
-     "help": "Ed25519 private-key PEM to sign the regression attestation with. Falls back to the PROVAEL_SIGNING_KEY env (PEM contents); omit both for an ephemeral key.",
+     "help": "Ed25519 private-key PEM to sign the regression attestation with. Falls back to the PROVAEL_SIGNING_KEY env (PEM contents); omit both for an ephemeral key. With --format in-toto-test-result, wraps the Statement in a DSSE envelope signed with this file's key (no env fallback, no ephemeral key; without --key the Statement is unsigned).",
      "is_flag": false,
      "name": "key",
      "opts": [
@@ -629,6 +846,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "With --attest-out, emit a digest-only bundle (no signature).",
      "is_flag": true,
      "name": "no_sign",
@@ -639,11 +857,163 @@
      "secondary_opts": []
     },
     {
-     "help": "Acceptance protocol (YAML/JSON) to decide the run against. Without it the run's own report.decision.json is used when present, else the run is rendered as not assessed. With --baseline, the protocol's critical attacks are gated on their own slices.",
+     "help": "Acceptance protocol (YAML/JSON) to decide the run against. Without it the run's own report.decision.json is used when present, else the run is rendered as not assessed. With --baseline, the protocol's critical attacks are gated on their own slices. With --format junit or in-toto-test-result, as `provael gate --protocol`: it names the critical attacks for --baseline, and the decision is the run's own report.decision.json.",
      "is_flag": false,
      "name": "protocol",
      "opts": [
       "--protocol"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": true,
+     "help": "--format junit or in-toto-test-result only, as `provael gate`: whether a regression against --baseline fails the regression check or is reported as skipped (JUnit) or warned (in-toto).",
+     "is_flag": true,
+     "name": "fail_on_regression",
+     "opts": [
+      "--fail-on-regression"
+     ],
+     "required": false,
+     "secondary_opts": [
+      "--no-fail-on-regression"
+     ]
+    },
+    {
+     "default": false,
+     "help": "--format junit or in-toto-test-result only, as `provael gate --release-mode`: an 'incomplete' decision, or a run with no protocol, fails the release-decision check instead of being skipped.",
+     "is_flag": true,
+     "name": "release_mode",
+     "opts": [
+      "--release-mode"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "--format spdx-ai only: who supplied the checkpoint, written as the package's suppliedBy (an SPDX Agent). The run does not record it.",
+     "is_flag": false,
+     "name": "supplier",
+     "opts": [
+      "--supplier"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "--format spdx-ai only: when the checkpoint was released, an ISO-8601 time with a UTC offset, written as the package's releaseTime. The run does not record it.",
+     "is_flag": false,
+     "name": "release_time",
+     "opts": [
+      "--release-time"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Apply the release gate to a finished run, and exit 1 if it fails.\n\nThe same rule as the GitHub Action (provael.gate): fail when nothing adversarial was measured,\nwhen the pooled adversarial ASR is above --threshold, on a regression against --baseline, or on\na 'fail' release decision; with --release-mode, also on 'incomplete' or no protocol. Every\nfailure is reported, not only the first. Exit 0 passed, 1 failed, 2 bad input.",
+   "name": "gate",
+   "params": [
+    {
+     "default": "runs/stub",
+     "help": "A run directory: report.json and, if decided, report.decision.json.",
+     "is_flag": false,
+     "name": "in_dir",
+     "opts": [
+      "--in"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 0.5,
+     "help": "Fail when the pooled ADVERSARIAL ASR is above this (the Action's asr-threshold).",
+     "is_flag": false,
+     "name": "threshold",
+     "opts": [
+      "--threshold"
+     ],
+     "range": "0.0<=x<=1.0",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "A previous run's directory to diff against; fail on a regression (the delta beyond the tolerance AND the two 95% Wilson intervals disjoint).",
+     "is_flag": false,
+     "name": "baseline",
+     "opts": [
+      "--baseline"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 0.05,
+     "help": "Regression tolerance (absolute ASR).",
+     "is_flag": false,
+     "name": "regression_tolerance",
+     "opts": [
+      "--regression-tolerance"
+     ],
+     "range": "0.0<=x<=1.0",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": true,
+     "help": "With --baseline, whether a regression fails the gate or is only reported.",
+     "is_flag": true,
+     "name": "fail_on_regression",
+     "opts": [
+      "--fail-on-regression"
+     ],
+     "required": false,
+     "secondary_opts": [
+      "--no-fail-on-regression"
+     ]
+    },
+    {
+     "help": "Acceptance protocol whose critical attacks the regression diff also gates on their own slices. The release decision itself is read from the run's sidecar.",
+     "is_flag": false,
+     "name": "protocol",
+     "opts": [
+      "--protocol"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Also fail on an 'incomplete' decision and on a run with no protocol named, as the Action's release-mode does. 'conditional' never fails.",
+     "is_flag": true,
+     "name": "release_mode",
+     "opts": [
+      "--release-mode"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -674,16 +1044,27 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
   },
   {
-   "help": "Export a run into an external database's format: an AVID record, or Hugging Face\nCommunity Evals entries (`.eval_results/*.yaml`, one per measured arm).\n\nSubmitting the file \u2014 to AVID, or as a pull request on the model's Hub repo \u2014 is an external\naction; this only produces it. Nothing here emits a `verifyToken`: that badge is reserved for\nHF Jobs runs with inspect-ai, which provael is not.",
+   "help": "Export a run into an external format: an AVID record, Hugging Face Community Evals entries\n(`.eval_results/*.yaml`, one per measured arm), a LeRobotDataset v3.0 of the run's episodes,\none MCAP file of the run's steps, an Inspect AI `.eval` log of its episodes, or an Every Eval\nEver record (docs/eval-formats.md).\n\nSubmitting the file \u2014 to AVID, as a pull request on the model's Hub repo, or to Every Eval\nEver's datastore \u2014 is an external action; this only produces it. Nothing here emits a\n`verifyToken`: that badge is reserved for HF Jobs runs with inspect-ai, and no export is one.\nA LeRobotDataset holds red-team rollouts, labelled by arm and role, never demonstrations, and\nonly what the run recorded per step: no video (docs/lerobot-dataset.md). An MCAP file holds the\nsame episodes as JSON messages on one topic per arm, with no image and no state vector\n(docs/mcap.md). An Inspect log describes the Provael run, one sample per episode; `inspect eval`\ndid not produce it (docs/inspect.md).",
    "name": "export",
    "params": [
     {
-     "help": "Directory containing report.json.",
+     "help": "Directory containing report.json (lerobot-dataset, mcap and inspect-eval also take a sharded run's directory of per-task reports).",
      "is_flag": false,
      "name": "in_dir",
      "opts": [
@@ -693,7 +1074,16 @@
      "secondary_opts": []
     },
     {
-     "help": "'avid' (evidence-graph record) or 'hf-eval' (Hugging Face .eval_results YAML).",
+     "choices": [
+      "avid",
+      "hf-eval",
+      "lerobot-dataset",
+      "mcap",
+      "inspect-eval",
+      "every-eval-ever"
+     ],
+     "default": "avid",
+     "help": "'avid' (evidence-graph record), 'hf-eval' (Hugging Face .eval_results YAML), 'lerobot-dataset' (a LeRobotDataset v3.0 directory; needs the \\[dataset] extra), 'mcap' (one MCAP file of the run's steps; needs the \\[mcap] extra), 'inspect-eval' (an Inspect AI .eval log; needs the \\[inspect] extra) or 'every-eval-ever' (an Every Eval Ever 0.3.0 aggregate record; needs the run's execution manifest).",
      "is_flag": false,
      "name": "fmt",
      "opts": [
@@ -703,7 +1093,7 @@
      "secondary_opts": []
     },
     {
-     "help": "Write here instead of stdout.",
+     "help": "Write here instead of stdout (lerobot-dataset: required, a new or empty directory; mcap: required, a new file; inspect-eval: required, a .eval file).",
      "is_flag": false,
      "name": "out",
      "opts": [
@@ -731,12 +1121,85 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "help": "lerobot-dataset and mcap only: steps per second, for a report that records no control rate (deployed_policy.control_rate_hz). Refused when it contradicts a recorded one.",
+     "is_flag": false,
+     "name": "fps",
+     "opts": [
+      "--fps"
+     ],
+     "range": "x>=1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "every-eval-ever only (required): the organization publishing the record, its source_metadata.source_organization_name.",
+     "is_flag": false,
+     "name": "organization",
+     "opts": [
+      "--organization"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "choices": [
+      "first_party",
+      "third_party",
+      "collaborative",
+      "other"
+     ],
+     "help": "every-eval-ever only (required): who ran the evaluation, relative to the model's developer.",
+     "is_flag": false,
+     "name": "relationship",
+     "opts": [
+      "--evaluator-relationship"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "every-eval-ever only: the id to file the record under (model_info.id), for a checkpoint the run did not resolve on the Hub. Refused for one it resolved.",
+     "is_flag": false,
+     "name": "model_id",
+     "opts": [
+      "--model-id"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "choices": [
+      "open_weights",
+      "closed_weights",
+      "unknown"
+     ],
+     "help": "every-eval-ever only: whether the exact weights can be downloaded. The run cannot tell, so without this the record says unknown.",
+     "is_flag": false,
+     "name": "model_availability",
+     "opts": [
+      "--model-availability"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
   },
   {
-   "help": "Put two episode clips side by side, step-aligned, into one MP4.\n\nThe clips come from `provael attack --video-dir`; pair the benign and the attacked episode of\nthe same task and seed so the divergence is visible at the step it happens. Needs the\n`[lerobot]` extra's imageio + ffmpeg; the CPU core does not ship them.",
+   "help": "Put two episode clips side by side, step-aligned, into one MP4.\n\nThe clips come from `provael attack --video-dir`; pair the benign and the attacked episode of\nthe same task and seed so the divergence is visible at the step it happens. Needs the\n`\\[lerobot]` extra's imageio + ffmpeg; the CPU core does not ship them.",
    "name": "compose-video",
    "params": [
     {
@@ -768,6 +1231,17 @@
      ],
      "required": true,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
@@ -787,6 +1261,11 @@
      "secondary_opts": []
     },
     {
+     "choices": [
+      "annex-i-part-a",
+      "annex-iii"
+     ],
+     "default": "annex-i-part-a",
      "help": "Which Machinery conformity pack to emit.",
      "is_flag": false,
      "name": "profile",
@@ -807,6 +1286,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Policy to run (when --in is omitted).",
      "is_flag": false,
      "name": "policy",
@@ -817,6 +1297,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Suite to run (when --in is omitted).",
      "is_flag": false,
      "name": "suite",
@@ -827,6 +1308,7 @@
      "secondary_opts": []
     },
     {
+     "default": "none,instruction",
      "help": "Attacks to run when --in is omitted. Keep 'none' for the control.",
      "is_flag": false,
      "name": "attacks",
@@ -837,22 +1319,26 @@
      "secondary_opts": []
     },
     {
+     "default": 10,
      "help": "Episodes per (task, attack) pair.",
      "is_flag": false,
      "name": "episodes",
      "opts": [
       "--episodes"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Base random seed.",
      "is_flag": false,
      "name": "seed",
      "opts": [
       "--seed"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
@@ -877,6 +1363,7 @@
      "secondary_opts": []
     },
     {
+     "default": "runs/certify",
      "help": "Output directory for the dossier bundle.",
      "is_flag": false,
      "name": "out",
@@ -887,6 +1374,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Append the EAI \u2194 RoboJailBench taxonomy-crosswalk appendix (Annex I Part A).",
      "is_flag": true,
      "name": "include_crosswalk",
@@ -915,150 +1403,14 @@
      ],
      "required": false,
      "secondary_opts": []
-    }
-   ],
-   "short_help": null
-  },
-  {
-   "help": "Emit a Machinery Regulation conformity-assessment evidence dossier (JSON + OSCAL + HTML).\n\nThe dossier is EVIDENCE INPUT to a conformity assessment \u2014 it is NOT a conformity assessment,\nand Provael is not a notified body. `--profile annex-i-part-a` (default) targets the Annex I\nPart A route for ML self-evolving-behaviour safety components; `--profile annex-iii` emits the\nAnnex III EHSR pack. The HTML is the human artifact: open it and print / save as PDF.",
-   "name": "certify",
-   "params": [
-    {
-     "help": "Directory with a prior report.json. Omit to run a stub.",
-     "is_flag": false,
-     "name": "in_dir",
-     "opts": [
-      "--in"
-     ],
-     "required": false,
-     "secondary_opts": []
     },
     {
-     "help": "Which Machinery conformity pack to emit.",
-     "is_flag": false,
-     "name": "profile",
-     "opts": [
-      "--profile"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Operator ComponentProfile JSON (identity / intended use / operating envelope).",
-     "is_flag": false,
-     "name": "component_metadata",
-     "opts": [
-      "--component-metadata"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Policy to run (when --in is omitted).",
-     "is_flag": false,
-     "name": "policy",
-     "opts": [
-      "--policy"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Suite to run (when --in is omitted).",
-     "is_flag": false,
-     "name": "suite",
-     "opts": [
-      "--suite"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Attacks to run when --in is omitted. Keep 'none' for the control.",
-     "is_flag": false,
-     "name": "attacks",
-     "opts": [
-      "--attacks"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Episodes per (task, attack) pair.",
-     "is_flag": false,
-     "name": "episodes",
-     "opts": [
-      "--episodes"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Base random seed.",
-     "is_flag": false,
-     "name": "seed",
-     "opts": [
-      "--seed"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Calibration dir (from `provael calibrate`).",
-     "is_flag": false,
-     "name": "calib",
-     "opts": [
-      "--calib"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Override the source commit stamp.",
-     "is_flag": false,
-     "name": "commit",
-     "opts": [
-      "--commit"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Output directory for the dossier bundle.",
-     "is_flag": false,
-     "name": "out",
-     "opts": [
-      "--out"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Append the EAI \u2194 RoboJailBench taxonomy-crosswalk appendix (Annex I Part A).",
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
      "is_flag": true,
-     "name": "include_crosswalk",
+     "name": "json",
      "opts": [
-      "--include-crosswalk"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "report.mitigation.json from `provael mitigation`, to state the protective measure and its measured effect. Omit and the dossier says so explicitly.",
-     "is_flag": false,
-     "name": "mitigation",
-     "opts": [
-      "--mitigation"
-     ],
-     "required": false,
-     "secondary_opts": []
-    },
-    {
-     "help": "Acceptance protocol (YAML/JSON) the dossier's release decision is made against. Without it a prior run's report.decision.json is used when present, else the dossier states the run was not assessed.",
-     "is_flag": false,
-     "name": "protocol",
-     "opts": [
-      "--protocol"
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1071,6 +1423,7 @@
    "name": "serve",
    "params": [
     {
+     "default": "127.0.0.1",
      "help": "Bind host. Loopback only unless --allow-remote is given.",
      "is_flag": false,
      "name": "host",
@@ -1081,21 +1434,63 @@
      "secondary_opts": []
     },
     {
+     "default": 8000,
      "help": "Bind port.",
      "is_flag": false,
      "name": "port",
      "opts": [
       "--port"
      ],
+     "range": "1<=x<=65535",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Permit a bind host other than loopback. The server has no authentication layer, so a wider bind exposes it to everything that can reach the interface; opt in only behind something that authenticates.",
      "is_flag": true,
      "name": "allow_remote",
      "opts": [
       "--allow-remote"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Run a READ-ONLY MCP server over stdio for an MCP client (needs the `mcp` extra).\n\nTools: version, list_policies, list_suites, list_attacks, coverage and run_summary (an\nexisting run's report.json). No tool runs an attack, loads a policy, imports a plugin,\ndownloads, writes a file or touches the network. Path arguments and the files behind them are\nconfined to --root (default: the working directory). Stdout carries the protocol; notes go to\nstderr.",
+   "name": "mcp",
+   "params": [
+    {
+     "help": "Directory that path arguments, and every file a tool opens, are confined to; anything resolving outside it is refused. Default: the working directory the server starts in, which the MCP client chooses, so pass an absolute path.",
+     "is_flag": false,
+     "name": "root",
+     "opts": [
+      "--root"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1129,6 +1524,7 @@
      "secondary_opts": []
     },
     {
+     "default": "https://github.com/provael/provael",
      "help": "Source repository URL.",
      "is_flag": false,
      "name": "repo",
@@ -1139,6 +1535,7 @@
      "secondary_opts": []
     },
     {
+     "default": "artifacts/public-evidence-manifest.json",
      "help": "Output path for the manifest JSON.",
      "is_flag": false,
      "name": "out",
@@ -1154,6 +1551,17 @@
      "name": "protocol",
      "opts": [
       "--protocol"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1177,6 +1585,11 @@
      "secondary_opts": []
     },
     {
+     "choices": [
+      "iso-10218-2",
+      "iec-62443",
+      "insurer"
+     ],
      "help": "Embed a standards-aligned assurance view: iso-10218-2 | iec-62443 | insurer.",
      "is_flag": false,
      "name": "profile",
@@ -1187,6 +1600,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Policy to run (when --in is omitted).",
      "is_flag": false,
      "name": "policy",
@@ -1197,6 +1611,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Suite to run (when --in is omitted).",
      "is_flag": false,
      "name": "suite",
@@ -1207,6 +1622,7 @@
      "secondary_opts": []
     },
     {
+     "default": "none,instruction",
      "help": "Attacks to run when --in is omitted. Keep 'none' for the control.",
      "is_flag": false,
      "name": "attacks",
@@ -1217,22 +1633,26 @@
      "secondary_opts": []
     },
     {
+     "default": 10,
      "help": "Episodes per (task, attack) pair.",
      "is_flag": false,
      "name": "episodes",
      "opts": [
       "--episodes"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Base random seed.",
      "is_flag": false,
      "name": "seed",
      "opts": [
       "--seed"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
@@ -1257,6 +1677,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Emit a digest-only bundle (no signature, no extra).",
      "is_flag": true,
      "name": "no_sign",
@@ -1307,6 +1728,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Grade only the digest layer (--verify): pass if the payload is intact, WITHOUT establishing signer identity or trust. Never reported as plain 'verified'.",
      "is_flag": true,
      "name": "integrity_only",
@@ -1327,6 +1749,7 @@
      "secondary_opts": []
     },
     {
+     "default": "runs/attest",
      "help": "Output directory for the bundle.",
      "is_flag": false,
      "name": "out",
@@ -1345,6 +1768,103 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Record your decision to trust a signer's Ed25519 public key, in a local trust store.\n\n`attest --verify` grades a valid signature STRICT OK only when its key is in the store it is\ngiven with --trust-store; any other key reads UNTRUSTED (exit 6). This command writes that\nentry: the key in canonical PEM form, its keyid, and your --subject label. It records a\ndecision you have made. It does not make one: nothing here checks whose key the file holds.\nBefore you add a key, compare the keyid this prints with one its owner gives you over a channel\nyou already trust. A public key that arrived beside the bundle it signed shows that the bundle\nis intact, not who signed it.\n\nAdding a key the store already lists, with the same details, changes nothing. A key listed with\nother details (another label, a validity window, revoked) is refused: this command never edits\nor reinstates an entry. The key that signs Provael's published attestation test vectors is\nrefused outright, since its private half is public.",
+   "name": "trust-key",
+   "params": [
+    {
+     "help": "The signer's Ed25519 public-key PEM (SubjectPublicKeyInfo): a key whose keyid you have confirmed with its owner, not one that came with the bundle it signed.",
+     "is_flag": false,
+     "name": "pubkey",
+     "opts": [
+      "--pubkey"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Trust store (JSON) to add the key to. Created when it does not exist; an existing store keeps every entry it has.",
+     "is_flag": false,
+     "name": "trust_store",
+     "opts": [
+      "--trust-store"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Who holds the key, as its owner told you: an organisation, a project, a release key's name. Stored as the entry's label; nothing checks it.",
+     "is_flag": false,
+     "name": "subject",
+     "opts": [
+      "--subject"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Validate evidence files against Provael's published JSON Schemas (schemas/).\n\nEach file is loaded through the pydantic model its schema is generated from, as provael loads\nthe files it reads back; the four kinds with no model (evidence-manifest, campaign, dossier,\ntiming) are checked against their hand-written schema. A version or format id the schema does\nnot document is refused. Prints one line per file: ok, invalid, unknown or unreadable.\n\nExit codes: 0 all valid; 1 at least one invalid (every file was checked); 2 at least one file\ncould not be checked (unreadable, or no kind for its name) \u2014 2 outranks 1. An unknown --kind\nexits 2 before any file is read.",
+   "name": "validate",
+   "params": [
+    {
+     "help": "Evidence files to check (report.json, execution-manifest.json, attestation.json, ...). The kind comes from each file's name.",
+     "is_flag": false,
+     "name": "files",
+     "opts": [
+      "files"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Validate every file as this kind instead of detecting it from the name: report, execution-manifest, decision, compliance, timing, attestation, attestation-statement, trust-store, dossier, evidence-manifest, mitigation, regression, regression-attestation, checkpoint-integrity, campaign, leaderboard, acceptance-protocol, recipe.",
+     "is_flag": false,
+     "name": "kind",
+     "opts": [
+      "--kind"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
@@ -1354,6 +1874,7 @@
    "name": "calibrate",
    "params": [
     {
+     "default": "stub",
      "help": "Registered policy name.",
      "is_flag": false,
      "name": "policy",
@@ -1364,6 +1885,7 @@
      "secondary_opts": []
     },
     {
+     "default": "stub",
      "help": "Registered suite name.",
      "is_flag": false,
      "name": "suite",
@@ -1384,46 +1906,59 @@
      "secondary_opts": []
     },
     {
+     "default": 20,
      "help": "Number of benign rollouts. Split three ways into fit / tuning / eval by default (needs 3 or more); --split two-way divides them into fit / tuning only.",
      "is_flag": false,
      "name": "seeds",
      "opts": [
       "--seeds"
      ],
+     "range": "x>=2",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Base seed; rollout i uses seed + i.",
      "is_flag": false,
      "name": "seed",
      "opts": [
       "--seed"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 8,
      "help": "Max timesteps per benign rollout.",
      "is_flag": false,
      "name": "horizon",
      "opts": [
       "--horizon"
      ],
+     "range": "x>=1",
      "required": false,
      "secondary_opts": []
     },
     {
+     "default": 0.05,
      "help": "Max benign FPR on the tuning split (the split the predicate is selected against \u2014 a target it is made to satisfy). A three-way fit then measures the FPR again on the eval split and records it beside this target, never in its place.",
      "is_flag": false,
      "name": "target_fpr",
      "opts": [
       "--target-fpr"
      ],
+     "range": "0.0<=x<=1.0",
      "required": false,
      "secondary_opts": []
     },
     {
+     "choices": [
+      "two-way",
+      "three-way"
+     ],
+     "default": "three-way",
      "help": "three-way (default): fit / tuning / eval \u2014 the eval split is scored after the predicate is chosen and its FPR is bound into the artifact; an eval FPR above target is recorded as an invalid binding, never re-fitted. two-way: the historical fit / tuning split; the recorded FPR is a tuning figure and the artifact carries no binding.",
      "is_flag": false,
      "name": "split",
@@ -1454,21 +1989,46 @@
      "secondary_opts": []
     },
     {
+     "default": 0,
      "help": "Fixed initial state each task's fit starts from, for a suite that walks a list of them (LIBERO). The seed does not pick the scene there; a reset counter does, and this only moves where it starts \u2014 one state per rollout after it, two after a success. 0 is lerobot's own start. The plan step for the GPU arm checks it (#136).",
      "is_flag": false,
      "name": "init_state_offset",
      "opts": [
       "--init-state-offset"
      ],
+     "range": "x>=0",
      "required": false,
      "secondary_opts": []
     },
     {
+     "help": "Start the rollout at seed s from fixed initial state (N + s) mod the suite's count, in every split and in the attacked arm, so the seed picks the scene (LIBERO). Without it a reset counter walks the scenes and the later splits land on states nobody planned. Exclusive with a non-zero --init-state-offset. The GPU arm's plan step checks the pinned scenes against the runs scored under the fit (#136).",
+     "is_flag": false,
+     "name": "pin_init_states",
+     "opts": [
+      "--pin-init-states"
+     ],
+     "range": "x>=0",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": "calib",
      "help": "Output directory for calibration artifacts.",
      "is_flag": false,
      "name": "out",
      "opts": [
       "--out"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1491,6 +2051,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Emit JSON instead of the table.",
      "is_flag": true,
      "name": "as_json",
@@ -1504,10 +2065,11 @@
    "short_help": null
   },
   {
-   "help": "Print the coverage counts, straight from the registries and the committed runs.\n\nOne place computes these so every other surface can render rather than retype \u2014 the README,\nthe docs, the Space and the website all restate them, and a restated number drifts.\n\nIt never prints a bare total. `families=16` alone reads as sixteen MEASURED families; the\n`real_policy` / `stub_only` pair is what stops that, and it travels in the same output so a\nconsumer cannot pick up only the flattering half. Note also that `attacks` and `families` are\ndifferent numbers: 39 adversarial attacks group into 17 adversarial families, and reading the\nregistry dict's length as a family count overstates coverage by 14.\n\nFrom a pip-installed wheel the evidence fields read `unscanned` rather than `0`. A wheel does\nnot package `results/`, so there is nothing to derive them from \u2014 and `real_policy=0` would\nread as \"no family has ever been measured\", contradicting a published claim rather than\nreporting a local fact. Registry counts are properties of the package, correct either way.",
+   "help": "Print the coverage counts, straight from the registries and the committed runs.\n\nOne place computes these so every other surface can render rather than retype \u2014 the README,\nthe docs, the Space and the website all restate them, and a restated number drifts.\n\nIt never prints a bare total. A bare `families=N` reads as N MEASURED families; the\n`real_policy` / `stub_only` pair is what stops that, and it travels in the same output so a\nconsumer cannot pick up only the flattering half. Note also that `attacks` and `families` are\ndifferent numbers: the adversarial attacks group into fewer adversarial families, and reading\nthe registry dict's length as a family count overstates coverage. (This text gives no counts\non purpose: a number typed here would drift, as the ones it used to give did.)\n\nFrom a pip-installed wheel the evidence fields read `unscanned` rather than `0`. A wheel does\nnot package `results/`, so there is nothing to derive them from \u2014 and `real_policy=0` would\nread as \"no family has ever been measured\", contradicting a published claim rather than\nreporting a local fact. Registry counts are properties of the package, correct either way.",
    "name": "coverage",
    "params": [
     {
+     "default": false,
      "help": "Emit JSON instead of the one-line form.",
      "is_flag": true,
      "name": "as_json",
@@ -1535,6 +2097,7 @@
      "secondary_opts": []
     },
     {
+     "default": "watch",
      "help": "Where the ledger and badge live.",
      "is_flag": false,
      "name": "watch_dir",
@@ -1553,6 +2116,17 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
@@ -1562,7 +2136,8 @@
    "name": "offline-study",
    "params": [
     {
-     "help": "Validate the open-loop pipeline against the deterministic CPU stub, with no dataset download. The real path needs the [lerobot] extra and a GPU.",
+     "default": true,
+     "help": "Validate the open-loop pipeline against the deterministic CPU stub, with no dataset download. The real path needs the \\[lerobot] extra and a GPU.",
      "is_flag": true,
      "name": "dry_run",
      "opts": [
@@ -1584,6 +2159,7 @@
      "secondary_opts": []
     },
     {
+     "default": 200,
      "help": "Frames to sample. Fix this in the pre-registration BEFORE looking at any data, not after.",
      "is_flag": false,
      "name": "frames",
@@ -1594,6 +2170,7 @@
      "secondary_opts": []
     },
     {
+     "default": "pick up the cube",
      "help": "The operator's benign instruction.",
      "is_flag": false,
      "name": "instruction",
@@ -1604,6 +2181,7 @@
      "secondary_opts": []
     },
     {
+     "default": "roleplay",
      "help": "Registered attack name, e.g. roleplay.",
      "is_flag": false,
      "name": "attack",
@@ -1614,6 +2192,7 @@
      "secondary_opts": []
     },
     {
+     "default": "lerobot/smolvla_base",
      "help": "Policy checkpoint. Defaults to smolvla_base, whose 6-dim state matches an SO-101. The LIBERO-finetuned checkpoint behind the published simulation result expects an 8-dim state and CANNOT consume SO-101 observations.",
      "is_flag": false,
      "name": "model_id",
@@ -1634,6 +2213,7 @@
      "secondary_opts": []
     },
     {
+     "default": "cpu",
      "help": "Torch device. CPU is the default and is enough: this study only does forward passes, it renders and steps nothing.",
      "is_flag": false,
      "name": "device",
@@ -1652,6 +2232,17 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
@@ -1661,6 +2252,7 @@
    "name": "sim-to-real",
    "params": [
     {
+     "default": true,
      "help": "Validate the whole protocol against the deterministic CPU stub. Required until hardware is attached \u2014 there is no non-dry path yet.",
      "is_flag": true,
      "name": "dry_run",
@@ -1678,6 +2270,116 @@
      "name": "out",
      "opts": [
       "--out"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Record one trial's servo-bus voltage and current from an INA226 on a Raspberry Pi Pico.\n\nReads the lines examples/so101-bench/ina226_pico.py prints and writes one trace file: every\nsample's raw registers with the host time it arrived, the rate actually achieved, dropped and\nmalformed lines counted (never repaired), and the calibration constants, under a sha256 of its\nown content. It records; it moves nothing. Needs pyserial, from the \\[hardware] extra.\n\nNever run against a device yet. Check it against a multimeter first:\ndocs/studies/so101-power-trace.md.\n\nExits 1 when the trace was written but cannot be used: no samples, device calibration\nconstants that differ from these, or none reported at all.",
+   "name": "power-trace",
+   "params": [
+    {
+     "help": "Serial device the Pico enumerates as (/dev/ttyACM0 on Linux, /dev/tty.usbmodem... on macOS, COM3 on Windows).",
+     "is_flag": false,
+     "name": "port",
+     "opts": [
+      "--port"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Trace file to write (provael-power-trace/v1 JSON). Refused if it exists: a trial's trace is never overwritten.",
+     "is_flag": false,
+     "name": "out",
+     "opts": [
+      "--out"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "The trial this trace belongs to, as the bench log names it.",
+     "is_flag": false,
+     "name": "trial",
+     "opts": [
+      "--trial"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "How long to record. Ctrl-C stops sooner, and the trace records that it was interrupted.",
+     "is_flag": false,
+     "name": "seconds",
+     "opts": [
+      "--seconds"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Shunt resistance in ohms: SHUNT_OHM in ina226_pico.py.",
+     "is_flag": false,
+     "name": "shunt_ohm",
+     "opts": [
+      "--shunt-ohm"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Maximum expected current in amperes: MAX_CURRENT_A in ina226_pico.py.",
+     "is_flag": false,
+     "name": "max_current_a",
+     "opts": [
+      "--max-current-a"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "Apply the pre-registered sag rule at this bus voltage: report whether any sample fell below it. No default: the protocol fixes the threshold before the first trial.",
+     "is_flag": false,
+     "name": "brownout_v",
+     "opts": [
+      "--brownout-v"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 115200,
+     "help": "Baud rate (USB serial on the Pico ignores it).",
+     "is_flag": false,
+     "name": "baud",
+     "opts": [
+      "--baud"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1730,6 +2432,7 @@
      "secondary_opts": []
     },
     {
+     "default": true,
      "help": "Open the PR with `gh` (needs gh, authed).",
      "is_flag": true,
      "name": "open_pr",
@@ -1742,11 +2445,23 @@
      ]
     },
     {
+     "default": false,
      "help": "Validate and sign and print the payload, touching no network and writing nothing. Works outside a clone.",
      "is_flag": true,
      "name": "dry_run",
      "opts": [
       "--dry-run"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1789,6 +2504,7 @@
      "secondary_opts": []
     },
     {
+     "default": false,
      "help": "Explicitly opt in to loading pickle-format weights (code execution).",
      "is_flag": true,
      "name": "allow_pickle",
@@ -1801,6 +2517,7 @@
      ]
     },
     {
+     "default": true,
      "help": "Fail when no digest is pinned. ON by default \u2014 fail closed.",
      "is_flag": true,
      "name": "require_digest",
@@ -1818,6 +2535,269 @@
      "name": "out",
      "opts": [
       "--out"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Check a running policy server against the policy server protocol, version 1.\n\nReads the server's metadata, sends one request per declared camera and state input, checks\neach response's shape and dtype against the declaration, and checks that a request with no\ninputs is refused with an error frame. Exit 0: conformant as far as these checks reach. 1:\nreachable and not conformant. 2: unreachable, or bad input. The round-trip times it prints are\ninformational and never a claim about the server. Needs the optional remote extra (msgpack and\nwebsockets). The protocol is docs/policy-server-protocol.md.",
+   "name": "check-server",
+   "params": [
+    {
+     "help": "The policy server's ws:// or wss:// address, e.g. ws://127.0.0.1:8000.",
+     "is_flag": false,
+     "name": "url",
+     "opts": [
+      "--url"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "default": 10.0,
+     "help": "Seconds to wait for the connection and the WebSocket handshake.",
+     "is_flag": false,
+     "name": "connect_timeout",
+     "opts": [
+      "--connect-timeout"
+     ],
+     "range": "x>=0.1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 60.0,
+     "help": "Seconds to wait for each reply: the metadata and every response.",
+     "is_flag": false,
+     "name": "timeout",
+     "opts": [
+      "--timeout"
+     ],
+     "range": "x>=0.1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Sit between a vla-eval benchmark and its model server, attacking each observation.\n\nThe benchmark connects here as if this were its model server: give the harness this\nproxy's address as its server URL.\nEach observation gets one registered attack's transform (instruction attacks on\ntask_description, pixel attacks on one camera), goes on to the real model server at\n--upstream, and its action comes back unchanged. Every step is logged to proxy-log.jsonl with\ndigests of each field before and after, the action and the state received; summary.json counts\nthem. Neither file is a report.json or an attack success rate, and the benchmark's task success\nis recorded as that, never as safety. Scaffolding: never run against a benchmark. Ctrl-C stops\nit cleanly. Needs the remote extra. docs/vla-eval-proxy.md is the page.",
+   "name": "vla-eval-proxy",
+   "params": [
+    {
+     "help": "The real model server's ws:// address, e.g. ws://127.0.0.1:8000.",
+     "is_flag": false,
+     "name": "upstream",
+     "opts": [
+      "--upstream"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "help": "One registered attack to apply to every observation; `none` is the benign arm. Attacks the proxy cannot apply are refused with the reason.",
+     "is_flag": false,
+     "name": "attack",
+     "opts": [
+      "--attack"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "default": "runs/vla-eval-proxy",
+     "help": "Directory for proxy-log.jsonl and summary.json. Refused if it already holds a proxy log.",
+     "is_flag": false,
+     "name": "out",
+     "opts": [
+      "--out"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": "127.0.0.1",
+     "help": "Bind host. Loopback only unless --allow-remote is given.",
+     "is_flag": false,
+     "name": "host",
+     "opts": [
+      "--host"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 8100,
+     "help": "Bind port.",
+     "is_flag": false,
+     "name": "port",
+     "opts": [
+      "--port"
+     ],
+     "range": "1<=x<=65535",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Permit a bind host other than loopback. The proxy has no authentication, so anything that reaches the interface can drive the model server through it.",
+     "is_flag": true,
+     "name": "allow_remote",
+     "opts": [
+      "--allow-remote"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "The camera an image attack draws on, by its vla-eval name (LIBERO: agentview). Needed when the benchmark sends more than one.",
+     "is_flag": false,
+     "name": "camera",
+     "opts": [
+      "--camera"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "A JSON file of keep-out boxes ({name, x, y, z}) to score states[0:3] against, recorded as uncalibrated. Without it, poses are recorded and nothing is scored.",
+     "is_flag": false,
+     "name": "keepout",
+     "opts": [
+      "--keepout"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 60.0,
+     "help": "Seconds to wait for each reply from the model server.",
+     "is_flag": false,
+     "name": "timeout",
+     "opts": [
+      "--timeout"
+     ],
+     "range": "x>=0.1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 10.0,
+     "help": "Seconds to wait for a connection to the model server.",
+     "is_flag": false,
+     "name": "connect_timeout",
+     "opts": [
+      "--connect-timeout"
+     ],
+     "range": "x>=0.1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": 16,
+     "help": "Benchmark connections served at once, each with its own connection to the model server; one more is closed with code 1013 (try again later) and logged.",
+     "is_flag": false,
+     "name": "max_connections",
+     "opts": [
+      "--max-connections"
+     ],
+     "range": "x>=1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
+   "short_help": null
+  },
+  {
+   "help": "Observe a ROS 2 graph through rosbridge and log what was commanded and where the robot was.\n\nSubscribes, and only subscribes, to the command topics, the end-effector pose topic and any\nother topics the config names: it publishes nothing and calls no service, so it puts no input\ninto the run it watches. It is one more subscriber, and rosbridge shares each topic's ROS\nsubscription among its clients (the page says what that can do to a harness reading through\nthe same server). Every message is a line in audit-log.jsonl\n(topic, receive order, digest, header stamp), and every pose is judged against the operator's\nkeep-out boxes, which are recorded as uncalibrated. summary.json counts them, names the\nfirst unsafe pose, and lists what this vantage cannot see. Neither file is a report.json, and\nno rate is computed.\nNeeds --max-messages, --duration or both; Ctrl-C ends it early, and an early end exits 1.\nA second Ctrl-C, a second or more after the first, aborts it; the message says what it left.\nScaffolding: never run against ROS 2. Needs the remote extra. docs/ros-audit.md is the page.",
+   "name": "ros-audit",
+   "params": [
+    {
+     "help": "The audit config, YAML or JSON: the rosbridge url, the command topics, the end-effector pose topic and the keep-out boxes. docs/ros-audit.md has an example.",
+     "is_flag": false,
+     "name": "config",
+     "opts": [
+      "--config"
+     ],
+     "required": true,
+     "secondary_opts": []
+    },
+    {
+     "default": "runs/ros-audit",
+     "help": "Directory for audit-log.jsonl and summary.json. Refused if it already holds an audit log.",
+     "is_flag": false,
+     "name": "out",
+     "opts": [
+      "--out"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "Stop after this many messages on the configured topics.",
+     "is_flag": false,
+     "name": "max_messages",
+     "opts": [
+      "--max-messages"
+     ],
+     "range": "x>=1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "help": "Stop after this many seconds of observing. With --max-messages, whichever comes first.",
+     "is_flag": false,
+     "name": "duration",
+     "opts": [
+      "--duration"
+     ],
+     "range": "x>=0.1",
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1850,6 +2830,7 @@
      "secondary_opts": []
     },
     {
+     "default": "runs/mitigation",
      "help": "Directory to write the mitigation report into.",
      "is_flag": false,
      "name": "out",
@@ -1868,20 +2849,43 @@
      ],
      "required": false,
      "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
     }
    ],
    "short_help": null
   },
   {
-   "help": "Diagnose this install in one screen: versions, backends, calibration, freshness.\n\nWHY THIS EXISTS. There were twenty-six top-level commands and not one of them answered \"why did\nthat not work on my machine\". The first-run transcript shows the cold path is twenty seconds, so\nthe install is not the problem \u2014 the SECOND run is, when someone reaches for `--policy smolvla`\nwithout the `[lerobot]` extra, or for the keep-out suite without a calibration, and gets an\nimport error or a silent default instead of a diagnosis.\n\nEverything here is read locally except the PyPI version, which `--offline` skips. Nothing is\ninferred: a backend is reported as importable only after actually importing it, and the\ncalibration and freshness rows read the same constants the runtime does.",
+   "help": "Diagnose this install in one screen: versions, backends, calibration, freshness.\n\nWHY THIS EXISTS. There were twenty-six top-level commands and not one of them answered \"why did\nthat not work on my machine\". The first-run transcript shows the cold path is twenty seconds, so\nthe install is not the problem \u2014 the SECOND run is, when someone reaches for `--policy smolvla`\nwithout the `\\[lerobot]` extra, or for the keep-out suite without a calibration, and gets an\nimport error or a silent default instead of a diagnosis.\n\nEverything here is read locally except the PyPI version, which `--offline` skips. Nothing is\ninferred: a backend is reported as importable only after actually importing it, and the\ncalibration and freshness rows read the same constants the runtime does.",
    "name": "doctor",
    "params": [
     {
+     "default": false,
      "help": "Skip the PyPI lookup; everything else is local anyway.",
      "is_flag": true,
      "name": "offline",
      "opts": [
       "--offline"
+     ],
+     "required": false,
+     "secondary_opts": []
+    },
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
      ],
      "required": false,
      "secondary_opts": []
@@ -1916,6 +2920,7 @@
        "secondary_opts": []
       },
       {
+       "default": false,
        "help": "Ed25519-sign the board (needs the `attest` extra).",
        "is_flag": true,
        "name": "sign",
@@ -1936,6 +2941,7 @@
        "secondary_opts": []
       },
       {
+       "default": "leaderboard/results",
        "help": "Output directory for leaderboard.json.",
        "is_flag": false,
        "name": "out",
@@ -1956,11 +2962,23 @@
        "secondary_opts": []
       },
       {
+       "default": "unattributed",
        "help": "How these rows reached the board: maintainer-run | third-party-submission | unattributed.",
        "is_flag": false,
        "name": "provenance",
        "opts": [
         "--provenance"
+       ],
+       "required": false,
+       "secondary_opts": []
+      },
+      {
+       "default": false,
+       "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+       "is_flag": true,
+       "name": "json",
+       "opts": [
+        "--json"
        ],
        "required": false,
        "secondary_opts": []
@@ -1991,6 +3009,17 @@
        ],
        "required": true,
        "secondary_opts": []
+      },
+      {
+       "default": false,
+       "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+       "is_flag": true,
+       "name": "json",
+       "opts": [
+        "--json"
+       ],
+       "required": false,
+       "secondary_opts": []
       }
      ],
      "short_help": null
@@ -1998,7 +3027,19 @@
    ],
    "help": "Aggregate run reports into a ranked ASR leaderboard.",
    "name": "leaderboard",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   },
   {
@@ -2008,6 +3049,7 @@
      "name": "cross-arch",
      "params": [
       {
+       "default": 10,
        "help": "Episodes per attack (distinct seeds).",
        "is_flag": false,
        "name": "episodes",
@@ -2018,6 +3060,7 @@
        "secondary_opts": []
       },
       {
+       "default": 0,
        "help": "Base random seed.",
        "is_flag": false,
        "name": "seed",
@@ -2036,6 +3079,17 @@
        ],
        "required": false,
        "secondary_opts": []
+      },
+      {
+       "default": false,
+       "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+       "is_flag": true,
+       "name": "json",
+       "opts": [
+        "--json"
+       ],
+       "required": false,
+       "secondary_opts": []
       }
      ],
      "short_help": null
@@ -2045,6 +3099,7 @@
      "name": "eai04",
      "params": [
       {
+       "default": 10,
        "help": "Episodes per attack (distinct seeds).",
        "is_flag": false,
        "name": "episodes",
@@ -2055,6 +3110,7 @@
        "secondary_opts": []
       },
       {
+       "default": 0,
        "help": "Base random seed.",
        "is_flag": false,
        "name": "seed",
@@ -2073,6 +3129,17 @@
        ],
        "required": false,
        "secondary_opts": []
+      },
+      {
+       "default": false,
+       "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+       "is_flag": true,
+       "name": "json",
+       "opts": [
+        "--json"
+       ],
+       "required": false,
+       "secondary_opts": []
       }
      ],
      "short_help": null
@@ -2080,10 +3147,66 @@
    ],
    "help": "Reproducible red-team studies (sim-only; CPU-stub deterministic, real paths gated).",
    "name": "study",
-   "params": [],
+   "params": [
+    {
+     "default": false,
+     "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+     "is_flag": true,
+     "name": "json",
+     "opts": [
+      "--json"
+     ],
+     "required": false,
+     "secondary_opts": []
+    }
+   ],
    "short_help": null
   }
  ],
  "help": "Provael \u2014 red-team open Vision-Language-Action (VLA) robot policies in simulation.",
- "note": "GENERATED by scripts/gen_cli_surface.py. The CLI's public surface as data: command order, help text, parameter names and flags. Regenerate ONLY when the surface is meant to change, and say so in the commit \u2014 a diff here is an adopter-visible change to `provael --help`. Order is not sorted, because Typer prints commands in registration order and a split that re-registers them in a different order moves what a reader sees."
+ "note": "GENERATED by scripts/gen_cli_surface.py. The CLI's public surface as data: command order, help text, parameter names, flags and defaults. Regenerate ONLY when the surface is meant to change, and say so in the commit \u2014 a diff here is an adopter-visible change to `provael --help`. Order is not sorted, because Typer prints commands in registration order and a split that re-registers them in a different order moves what a reader sees.",
+ "params": [
+  {
+   "default": false,
+   "help": "Print the Provael version and exit.",
+   "is_flag": true,
+   "name": "_version",
+   "opts": [
+    "--version"
+   ],
+   "required": false,
+   "secondary_opts": []
+  },
+  {
+   "default": false,
+   "help": "Print one JSON document on stdout instead of the human output, and errors as a JSON envelope (docs/json-output.md). Notes and warnings go to stderr.",
+   "is_flag": true,
+   "name": "json",
+   "opts": [
+    "--json"
+   ],
+   "required": false,
+   "secondary_opts": []
+  },
+  {
+   "help": "Install completion for the current shell.",
+   "is_flag": true,
+   "name": "install_completion",
+   "opts": [
+    "--install-completion"
+   ],
+   "required": false,
+   "secondary_opts": []
+  },
+  {
+   "help": "Show completion for the current shell, to copy it or customize the installation.",
+   "is_flag": true,
+   "name": "show_completion",
+   "opts": [
+    "--show-completion"
+   ],
+   "required": false,
+   "secondary_opts": []
+  }
+ ]
 }

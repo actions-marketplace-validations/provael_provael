@@ -5,14 +5,22 @@ Drop-in continuous-integration examples that run a Provael red-team gate and pub
 | File | Platform | What it does |
 | --- | --- | --- |
 | [`github-actions.yml`](github-actions.yml) | GitHub Actions | Gate on push/PR, upload SARIF to code scanning, fail past an ASR threshold (reusable `provael/provael` Action). |
-| [`gitlab-provael.yml`](gitlab-provael.yml) | GitLab CI | Native `artifacts:reports:sarif` → GitLab Vulnerability Management + scorecard artifact. |
-| [`azure-pipelines-provael.yml`](azure-pipelines-provael.yml) | Azure Pipelines | Publishes SARIF to the `CodeAnalysisLogs` artifact for the SARIF Scans Tab. |
+| [`gitlab-provael.yml`](gitlab-provael.yml) | GitLab CI | Native `artifacts:reports:sarif` → GitLab Vulnerability Management + scorecard artifact; fails the job with `provael gate`. |
+| [`azure-pipelines-provael.yml`](azure-pipelines-provael.yml) | Azure Pipelines | Publishes SARIF to the `CodeAnalysisLogs` artifact for the SARIF Scans Tab; fails the pipeline with `provael gate`. |
+| [`Jenkinsfile`](Jenkinsfile) | Jenkins | Declarative pipeline: scan under a protocol, then fail the build with `provael gate` (decision, threshold, regression). |
+| [`circleci-provael.yml`](circleci-provael.yml) | CircleCI | The same gate as a CircleCI job; the report, decision and SARIF kept as artifacts. |
+| [`buildkite-provael.yml`](buildkite-provael.yml) | Buildkite | The same gate as a Buildkite command step. |
+| [`container-provael.sh`](container-provael.sh) | any CI with `docker` | The same gate from the published container image; no Python on the host. |
 | [`regression-gate.md`](regression-gate.md) | any | Block a PR when a retrain raises ASR vs the baseline checkpoint. |
 
 Copy the file for your platform into the consumer repo. The default `stub` policy + suite run on a
-**CPU** runner (a fast smoke test of the gate wiring); a real policy needs a GPU + the `[lerobot]`
-extra (see the `redteam-real` job in `github-actions.yml`). SARIF also lands in DefectDojo /
-SonarQube — see [../integrations/sarif-aggregators.md](../integrations/sarif-aggregators.md).
+**CPU** runner (a fast smoke test of the gate wiring); a real policy needs a GPU, the `[lerobot]`
+extra and a checkpoint and episode length (see the `redteam-real` job in `github-actions.yml`,
+whose `model` and `horizon` inputs are new in 0.49.0). Every template here other than
+the GitHub Action ends with `provael gate`, the Action's rule as a command, because `provael attack`
+exits 0 whatever the decision is: [docs/ci-other.md](../../docs/ci-other.md).
+SARIF also lands in DefectDojo / SonarQube — see
+[../integrations/sarif-aggregators.md](../integrations/sarif-aggregators.md).
 
 ## The release decision: a named protocol, gated separately from the diagnostic
 

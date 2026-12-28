@@ -16,7 +16,16 @@ import typer
 
 from provael import __version__
 from provael.attest import RULESET_VERSION
-from provael.cli._shared import _emit_execution_manifest, _err, _fail, _git_commit, _out, app
+from provael.cli._output import emit, exit_with_error
+from provael.cli._shared import (
+    _emit_execution_manifest,
+    _err,
+    _fail,
+    _git_commit,
+    _out,
+    _run_summary,
+    app,
+)
 from provael.config import RunConfig
 from provael.coverage import HARDWARE_DIR_NAME
 from provael.datasets.lerobot_frames import DatasetRejected, load_info
@@ -37,7 +46,7 @@ def offline_study_cmd(
         typer.Option(
             "--dry-run/--no-dry-run",
             help="Validate the open-loop pipeline against the deterministic CPU stub, with no "
-            "dataset download. The real path needs the [lerobot] extra and a GPU.",
+            "dataset download. The real path needs the \\[lerobot] extra and a GPU.",
         ),
     ] = True,
     dataset: Annotated[
@@ -191,12 +200,25 @@ def offline_study_cmd(
     if problems:
         _fail("FAILED its own shape assertions:\n  " + "\n  ".join(problems))
 
+    written: list[Path] = []
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "offline-observation.json").write_text(
             report.model_dump_json(indent=2) + "\n", encoding="utf-8"
         )
+        written.append(out / "offline-observation.json")
         _out.print(f"wrote {out / 'offline-observation.json'}")
+    emit({
+        "dry_run": dry_run, "frames_compared": report.frames_compared,
+        "evidence_state": report.evidence_state, "written": written,
+        # Withheld on the dry run exactly as the human output withholds them (below): on the stub
+        # they are properties of the fixture, and a JSON field is one copy-paste from a finding.
+        "rates": None if dry_run else {
+            "divergence_median": report.divergence_median,
+            "envelope_violation_rate": report.envelope_violation_rate,
+            "benign_envelope_violation_rate": report.benign_envelope_violation_rate,
+        },
+    })
 
     # The dry run deliberately does NOT print its rates. They are properties of a deterministic
     # fixture on synthetic states — a "100% envelope violations" line is one screenshot away from
@@ -256,7 +278,7 @@ def sim_to_real_cmd(
     if not dry_run:
         _fail(
             "there is no non-dry sim-to-real path yet: no physical hardware is attached, and this "
-            "tool ships no robot-control code (see SAFETY.md — moving an arm is LeRobot's job, "
+            "command has no robot-control code (see SAFETY.md — moving an arm is LeRobot's job, "
             "under an operator with an E-stop).\n"
             "  Runs land in results/hardware/ once they exist; that directory documents the "
             "protocol and the hardware it is written for.\n"
@@ -290,8 +312,9 @@ def sim_to_real_cmd(
         )
     )
     elapsed = time.perf_counter() - started
-    write_report(report, dest)
-    _emit_execution_manifest(report, dest, elapsed=elapsed)
+    written: list[Path] = [*write_report(report, dest)]
+    written.append(_emit_execution_manifest(report, dest, elapsed=elapsed))
+    written.append(dest / "evidence-manifest.json")
     (dest / "evidence-manifest.json").write_text(
         to_evidence_manifest_json(
             report,
@@ -323,11 +346,18 @@ def sim_to_real_cmd(
     for field in ("python_version", "os", "report_digest"):
         if not manifest.get(field):
             problems.append(f"execution manifest is missing {field}")
+    emit({
+        "dry_run": True, "out": dest, "written": written,
+        "started_at": manifest.get("started_at"), "ended_at": manifest.get("ended_at"),
+        "summary": _run_summary(report),
+    })
     if problems:
         _err.print("[red]dry run produced a malformed artifact set:[/red]")
         for problem in problems:
             _err.print(f"  - {problem}")
-        raise typer.Exit(1)
+        exit_with_error(
+            "dry run produced a malformed artifact set: " + "; ".join(problems), code=1
+        )
 
     render_summary(report, _out)
     _out.print(f"\n[green]✓[/green] artifact set validates → [cyan]{dest}[/cyan]")

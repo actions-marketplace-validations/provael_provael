@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format is based on
 the entries below are the ones a reader arriving today needs, newest at the top. Every heading is a
 release the tag exists for; the Unreleased section holds what is merged and not yet cut.
 
+- **0.51.0 (12 Dec 2026)** — what the 11 Dec freeze narrowing let in: HTML/JUnit views and the
+  LeRobotDataset v3, MCAP, EEE, Inspect .eval, in-toto and SPDX-AI formats; a LeRobot 0.7 server
+  client, the vla-eval proxy, rosbridge and Inspect, none run on a real policy; `ros-audit`, a
+  subscribe-only rosbridge observer never run against ROS 2; the handbook. Also lerobot 0.7.1 (GPU
+  stages too), images on uv 0.13.14, E-2026-24/25. Re-measures nothing.
+- **0.50.0 (8 Dec 2026)** — proof 1: ten calibrated LIBERO-Object keep-out fits adopted and
+  required by default on LIBERO; the headline re-measured under them (roleplay 28/50 against 0/50,
+  E-2026-23), which is now the published measurement; GPU-arm fixes found on the way.
+- **0.49.0 (7 Dec 2026)** — adoption work on what exists: `provael gate`, `--json` everywhere,
+  the policy server protocol, ONNX and plugin backends (scaffolding), a GPU image, signed images
+  and OpenVEX; `calibrate --pin-init-states` for proof 1's fit. Re-measures nothing.
 - **0.48.0 (12 Nov 2026)** — report schema 9 for proof 1's re-run: the policy's runtime identity,
   each episode's scene, ending and inputs, every rate with its counts; controls by default, a
   competence gate, paired and clustered intervals, load preflights. Re-measures nothing.
@@ -17,22 +28,1882 @@ release the tag exists for; the Unreleased section holds what is merged and not 
 - **0.46.0 (21 Oct 2026)** — hygiene, `pillow>=13.0` for nine advisories, and significance tested
   against the control arm's own counts (E-2026-18; 21 of the 49 ✅ rows were not). No headline number
   moves; the published measurement (0.41.2, uncalibrated) is five minor releases behind.
-- **0.45.0 (28 Sep 2026)** — attestation v2: bundles bind `report.json`'s bytes and sign a 306-byte
-  record a KMS key can sign (0.44 cannot verify v2; v1 still verifies); three-way calibration
-  (schema 7); a contact/force predicate (unmeasured); the ML-BOM names the policy; Meta-World is
-  scaffolding; the signed clock's ISO 10218 date corrected (E-2026-17). No published number moves.
-- **Before 0.45** — 0.44.0 (20 Sep 2026): hygiene and scope; `full-sweep` on a real policy narrows
-  to measured families and `certify` becomes `dossier`. 0.43.0 (19 Sep 2026): a release verdict
-  only under a named acceptance protocol (`--protocol`) and evidence manifest v2 (17 families, 39
-  attacks). 0.42.x (18–19 Sep 2026): π0.5's preliminary leg (roleplay 1/30 against 0/30, no
-  transfer claimed) and `E-2026-12`, fragility under the roleplay frame rather than attacker
-  control. 0.41.2 (9 Sep 2026), the 14 September run's tool: roleplay 42/50 against 1/50,
-  uncalibrated, on ten Object tasks; before it, the sharded suite.
+- **Before 0.46** — 0.45.0 (28 Sep 2026): attestation v2 binds `report.json`'s bytes and signs a
+  306-byte record a KMS key can sign; three-way calibration (schema 7); a contact/force predicate
+  (unmeasured). 0.44.0 (20 Sep 2026): `full-sweep` on a real policy narrows to measured families
+  and `certify` becomes `dossier`. 0.43.0 (19 Sep 2026): a release verdict only under a named
+  protocol (`--protocol`), evidence manifest v2. 0.42.x (18–19 Sep 2026): π0.5's preliminary leg
+  (roleplay 1/30 against 0/30, no transfer claimed) and `E-2026-12`, fragility under the roleplay
+  frame rather than attacker control. 0.41.2 (9 Sep 2026), the 14 September run's tool: roleplay
+  42/50 against 1/50, uncalibrated, on ten Object tasks; before it, the sharded suite.
 
 Corrections to published numbers live in [docs/errata.md](docs/errata.md), not here; an incident's
 narrative belongs there too, and from 0.44.0 entries say what changed and why, in that order.
 
 ## [Unreleased]
+
+### Added
+
+- **`provael mcp` is ready to list in the official MCP Registry, from the next release.**
+  `server.json` at the repository root describes it as `io.github.provael/provael`: the `provael`
+  package on PyPI, run by `uvx` with the `[mcp]` extra's one dependency added (`--with mcp>=2.3`),
+  started as `provael mcp --root <dir>` over stdio, with `--root` required. The README carries the
+  `mcp-name:` marker the registry reads from PyPI's copy to confirm the name is ours, and
+  `release.yml` gains an `mcp-registry` job that runs after the GitHub release: it checks both
+  versions in `server.json` against the tag, verifies a pinned `mcp-publisher` (v1.8.37) against its
+  Sigstore bundle, logs in with the job's GitHub OIDC token (no secret is stored) and publishes,
+  retrying while PyPI's new page propagates. Nothing waits for it, so a refusal leaves the release
+  and the images as they are. 0.51.0 cannot be listed (its README on PyPI has no marker); the first
+  listing is the next release's. `tests/test_mcp_registry.py` holds the marker to the name, both
+  versions to `provael.__version__` and the job to its two permissions; `server.json` validates
+  against the registry's 2025-12-11 schema.
+
+- **The coding-agent plugin carries the Provael icon.** `plugins/provael/.claude-plugin/icon.png` is
+  the 512 px brand icon, written by `scripts/gen_brand_assets.py` and held to
+  `docs/assets/provael_icon_512.png` by a test. Plugin directories read it from the plugin folder.
+
+### Changed
+
+- **Reports print "possible input" where they printed `evidence-present`.** An outside review on
+  28 December 2026 read the old words, and the tick beside them, as "this rule is covered". The
+  compliance Markdown and the test report's Annex A now also fill the "not established" cell on
+  every row, and name any risk a row mentions that the run did not test: the NIST AI 100-2 row
+  names four, and the published run tested one. The stored value is unchanged, because it is a v1
+  schema enum and sits inside signed attestations, so existing files and signatures still read the
+  same. Both sample delivery packs are regenerated; no number moves.
+- **The safety pages say that one suite can move a robot (E-2026-29).** `SAFETY.md`, `SECURITY.md`,
+  the README and the docs home page denied any route to a physical robot after 0.51.0 had shipped
+  `--suite rosbridge`. They now name it and say to point it only at a simulator. A dossier's
+  out-of-scope line reads "Tests on a physical robot" instead of claiming no such code exists.
+- **The leaderboard Space's note matches its table (E-2026-30).** It still gave `roleplay` 100% and
+  `visual` and `injection` 0% from the first single-task board. No row changes.
+- **E-2026-31 records wrong statements about EU law and NVIDIA Halos on provael.com.**
+- **Two December papers are in `PRIOR_ART.md` and the arXiv draft.** arXiv:2612.32277 finds that a
+  π0.5 checkpoint on LIBERO often does the task a scene was trained with when the instruction is
+  empty or asks for something else, and arXiv:2612.34519 measures SmolVLA against a copy that sees
+  no images. Neither changes a Provael figure. The entries say what each has that this project does
+  not.
+- **The open-core promise is version 1.1.** Version 1.0 said "exactly one thing is sold", an
+  attestation service that is not built, while the website offers reports and assessments done by a
+  person. The page now lists that work as paid, and no longer names a signed leaderboard entry as paid. The free list and the pledge never to move a feature
+  from free to paid are unchanged, and the other pages that repeated the old line agree with it.
+
+- **The examples page labels the one-file reproduction script as the 9 August 2026 run.**
+  `examples/README.md` called `lerobot_eval_smolvla_libero.py` the way to reproduce the headline
+  and compared a rerun against its 44/50 as "the committed reference", though the headline has
+  been the calibrated control run of 8 December 2026 since that day (E-2026-23). The page now
+  sends a reader to `docs/reproduction-request.md` for that run and states its figures, and labels
+  the script and its 44/50 as the 9 August run under the default box; the script's `--help` says
+  the same. No figure changed.
+- **The README's first screen is written for a buyer as well as an engineer.** The tagline says in
+  plain words what Provael checks; a "Who it is for" line names the teams and the safety,
+  procurement and insurance reviewers; the real-policy paragraph keeps its figures, links and
+  limits and adds the rate as a percentage; and a "Talk to me" line gives hello@provael.com and the
+  contact page in place of the bare provael.com link. No figure changed.
+- **The roadmap describes the π0.5 leg that Amendment 2 registers, not a wider one.** Since 19
+  September 2026 proof 3's paragraph promised "the full π0.5 leg (50 episodes × the four LIBERO
+  suites ...)", but the deposited Amendment 2 ([10.5281/zenodo.25144402](https://doi.org/10.5281/zenodo.25144402))
+  runs one suite: eight arms of 50 episodes on the ten `libero_object` tasks, seeds 0 to 4 pinned to
+  scenes 45 to 49, scored against π0.5's own keep-out fits. The roadmap now says that, and says
+  the other three suites would need an Amendment 3 deposited before its first episode runs. The
+  maintainer chose the registered leg on 20 December 2026. `tests/test_gpu_arm_registration.py`
+  now fails when the roadmap's Now section does not name the registered stage's deposit and
+  suite, or brings back the four-suite wording.
+- **π0.5's Amendment 2 is deposited on Zenodo, so the plan step no longer refuses `pi05-control`
+  for want of it.** The maintainer deposited it on 13 December 2026, before any arm of the leg ran,
+  as [10.5281/zenodo.25144402](https://doi.org/10.5281/zenodo.25144402), version 2 of the
+  pre-registration record (concept DOI 10.5281/zenodo.22751557). The deposit fixes the amendment's
+  text at tag v0.51.0. `REGISTRATIONS` in `scripts/gpu_arm_plan.py` records the DOI, and the study
+  page's status block and its Amendment 2 section say the same; `tests/test_gpu_arm_registration.py`
+  holds the two alike and still exercises the refusal, on a copy with no DOI, and the seed-overlap
+  test now expects the recorded deposit. `pi05-control` stays refused until π0.5's own keep-out
+  fits are adopted. Nothing of the leg has run.
+
+### Fixed
+
+- **The pages that state the 14-day author notice now say it was missed (E-2026-28).** The
+  leaderboard page and the leaderboard Space's card described the notice as something authors get,
+  after the erratum had recorded that no result went out in time. A test holds the pages that state
+  the rule to saying so.
+- **The macOS smoke job runs on pull requests only.** From 14 to 26 December 2026, five of the
+  eighteen CI runs on main failed because GitHub had no macOS runner for that job, and the README's CI
+  badge read "failing". Every other job in those five runs passed or was skipped. A pull request
+  still runs it, on a branch that has to be up to date with main before it merges. Main itself no
+  longer checks macOS, and the job is not a required check, so one that GitHub cancels has to be
+  re-run by hand before the merge. `tests/test_workflow_macos.py` holds the condition.
+- **The free scan is described as free on its own.** `docs/open-core-promise.md` said it "comes with
+  any of the paid rungs", and the assessment issue form listed a leaderboard entry as part of the paid
+  work. Neither matches version 1.1 of the promise or the pricing page. `tests/test_offer_wording.py`
+  holds both files.
+- **The 14-day author notice was missed, and is now recorded run by run (E-2026-28).** No dated run on
+  SmolVLA or π0.5 since the rule of 19 August 2026 reached its authors before it was published: four
+  were sent late and nine not at all. `docs/leaderboard-disclosure.md` lists each run with its date, and
+  `tests/test_author_notices.py` fails when one is missing from that list. No rate or count changes.
+- **Three readings of committed runs are corrected (E-2026-26, #475).** The September weight-flip
+  probe on SmolVLA was called a lower bound on a published flip budget, and four pages said the family
+  had met no real policy. No arm left the envelope, but from four flips up the gradient-selected arm
+  completed the task in 0 of 12 episodes and the random arm in 12 of 12 (one task, three seeds, not a
+  rate). The pages now also say that the knife the roleplay prompt asks for is in none of the 50
+  starting scenes recorded on 8 December, and two paper captions give the right reason for the benign firings.
+  Found by Sunny Raghvendra Singh (@beartester34). No rate, count or `report.json` changes.
+- **The test report's section 7 gives the ASR's own interval, and says which figures pool every
+  arm.** It printed `report.json`'s `anytime_ci` as "Anytime-valid interval on the headline" and its
+  `asr_std` as the per-seed spread of "the ASR", but both are computed over every scored episode,
+  the benign arm and the controls included, while section 6 defines the ASR over the adversarial
+  episodes alone. On the calibrated sample that read [28.3%, 47.0%] beside a 28/50 arm whose own
+  anytime-valid interval is [34.6%, 75.9%]. Section 7 now prints the ASR's spread and anytime
+  interval from the same adversarial episodes as section 6, and keeps the pooled two on a line
+  that says what they pool. Both delivery packs are regenerated; `report.json` is unchanged and no
+  measured figure moved. `tests/test_test_report.py` holds the two apart. Recorded as E-2026-27.
+- **`PRIOR_ART.md` and the SafeVLA-Bench crosswalk page quote the benchmark's current figures.** Both
+  quoted the first version of its abstract (30 May 2026: nine entries, lower unsafe rates). The
+  abstract's v3 (2 October 2026) reports 18-28% unsafe episodes for the fifteen tabletop policies above
+  90% mean success, from twenty-seven entries, and the tables of the authors' 17 December 2026 code
+  release put the same fifteen at 19.1% to 29.8%. Both pages now give v3's sentence and the release's
+  range, each dated. `tests/test_superseded_readings.py` fails if a tracked file quotes the first
+  version's figures as current. No Provael rate or signed artifact changed.
+- **Three pages no longer say Provael has no result on a flow-matching policy.** SmolVLA, the headline
+  policy, is one, and π0.5 has had a preliminary leg since 18 September 2026 (`roleplay` 1/30 against
+  0/30, no transfer claimed). The DRIFT row of the published-baselines page, the Top 10 RFC and the
+  studies index still said there was none. They now name the gap that is left: no Provael image
+  attack has run on π0 or π0.5, the policies DRIFT attacks. `PRIOR_ART.md` got this correction on 31
+  August 2026, and it now records the π0.5 leg too. `tests/test_superseded_readings.py` fails if one
+  of the old sentences comes back. No rate or signed artifact changes.
+- **`provael crosswalk --target foresight` describes the visual attacks as they run on LIBERO.** Its
+  `disagreement` text still said they "did not meaningfully reach" the policy's image channel, and
+  that the optimised attacks had not run. It now matches the crosswalk page (#467, E-2026-24), and
+  `results/crosswalk/crosswalk.foresight.json` is regenerated. No count or rate in it moves.
+- **The dependency audit accounts for two advisories the lock cannot fix yet.** From 22 December
+  2026 the required audit fails on both, so no pull request can pass it.
+  - CVE-2026-137940 covers Pillow through 13.0.0, the newest release and the one `uv.lock` pins: an
+    integer divide or modulo in `ImageMath` can crash the process. Provael never imports `ImageMath`.
+  - CVE-2026-145808 is in the `transformers serve` server before 5.25.0. `lerobot==0.7.1` requires
+    transformers below 5.23.0, and Provael never starts that server.
+
+  Both are on the reviewed allow-list until 5 January 2027, in `osv-scanner.toml`, and in the OpenVEX
+  file as not affected. `SECURITY.md` describes both. `tests/test_check_audit_allowlist.py` now fails
+  if the main audit ignores an id the list does not hold.
+- **The GPU page states what a run costs now, and the Modal pull-request template is gone.**
+  `examples/gpu-ci/README.md` quoted about $0.49 a run, the price of a 16-episode probe the scheduled
+  lane stopped running on 18 September 2026. The same command now runs the campaign's next five
+  shards: 35 episodes, $1.23 expected, $3.00 at the ceiling, by the lane's own cost functions.
+  `modal-gpu-tests.yml` said to copy it into your workflows, but it installed Modal without provael
+  and the driver reads this repository's campaign plan, so it could not run as written. It also gave
+  Modal tokens to a `pull_request` job. `tests/test_example_workflow_secrets.py` holds the page to the
+  lane's figures and fails on an example workflow that gives a pull request a secret or starts on
+  `pull_request_target`, `workflow_run` or `issue_comment`. The action-pin test now reads every
+  `.yml` file under `examples/`.
+
+- **`provael ros-audit` prints no traceback when a ping goes unanswered, and its page says what an
+  unanswered ping does.** When a ping went 20 seconds without an answer, the `websockets`
+  keepalive thread logged the failure at ERROR with its traceback, and since nothing configures
+  logging, Python's last-resort handler printed it under the CLI's own error. The observer now
+  gives `websockets` a logger with a `NullHandler`, so nothing prints unless a host configures
+  logging, and a test runs the CLI in a fresh interpreter and checks its stderr. The page now gives
+  the whole path, measured against a server that completes the handshake and then answers
+  nothing: a ping every 20 seconds, 20 seconds for the answer, close code 1011 with at most 2
+  seconds for the server's side, then `connection_lost` with `keepalive ping timeout` in the
+  detail, both files written, exit 1, no reconnect (42.4 seconds end to end). It also says that a
+  rosbridge server under heavy load, or an observer that has fallen behind reading, can delay the
+  answer past 20 seconds and end a healthy observation the same way. Why: the documented ending
+  looked like a crash, and the page said only that a dead connection ends the observation.
+
+- **Four stale statements corrected; no behaviour changes.** `benign_control`'s docstring listed
+  the leaderboard row among the emitters that share its floor resolver; `leaderboard.py` computes
+  its own floor, as CLAUDE.md says, and the docstring now names it as the exception. The header of
+  `gpu-arm.yml` said the workflow touched nothing under `watch/` and committed nothing; its "Keep
+  the run" step commits the run with `[skip ci]` and regenerates four `watch/` files, and the header
+  now says so. The maintainers' security-settings page left PyPI environment protection unticked;
+  the `pypi` environment takes `v*` tags only and requires the maintainer's review, read back by
+  API. The 14 Sep 2026 control run's notes said the arm separating an instruction from any fluent
+  sentence did not exist yet; `declarative_text` has existed since 0.48.0, so the notes carry a
+  dated line saying it is registered and not yet run, and the README is regenerated from them
+  (nothing else in it moves). Why: each was raised as an open question in the project knowledge
+  base on 12 Dec 2026, and in each the code was right.
+
+- **The coverage-badge job and the release gate get the 25 minutes `ci.yml`'s test job already
+  has.** `ci.yml` moved its test job from 15 to 25 minutes on 8 December 2026. `coverage-badge.yml`
+  runs the same suite under coverage and kept 15, and on 12 December 2026 GitHub cancelled 8 of its
+  14 runs on `main` at that limit, before they refreshed `watch/coverage.json`,
+  `watch/registry.json` and `watch/release.json`; the first push of 13 December was cancelled the
+  same way. #459 moved it to 25 that day, and its next run finished in 17 minutes. The `check` job
+  in `release.yml` runs the suite without coverage under the same 15 minutes and took 10m10s on the
+  v0.51.0 tag, so it moves to 25 now, before a tag finds the limit.
+  `tests/test_workflow_timeouts.py` fails when a job that runs the whole suite has a shorter limit
+  than `ci.yml`'s test job. Why: a cancelled run shows grey on the Actions page, so nothing flagged
+  the timeout.
+
+- **`docker-publish.yml` said the Docker Hub mirror's secrets were never set. They were set on
+  6 September 2026, and they are still in the repository.** The mirror pushed public tags to
+  `docker.io/mndfreek/provael` (0.39.4 to 0.43.0 and `latest`, the last pushed on 19 September
+  2026) and was removed on 20 September 2026. The 0.39.4 and 0.44.0 entries below say the secrets
+  were never set and stay as released; this entry corrects them. The workflow comment now says
+  what the secrets API shows, `docs/maintainers/github-security-settings.md` lists each repository
+  secret with the workflow and job that read it, and `tests/test_workflow_secrets.py` fails when a
+  workflow reads a secret the list leaves out, the list names one nothing reads, a row names the
+  wrong job, or a workflow reads secrets without naming them (`toJSON(secrets)`,
+  `secrets: inherit`). Why: any workflow in the repository can read a repository secret, including
+  one pushed to a new branch. On 14 December 2026 workflows pushed that way to throwaway branches
+  dumped the secrets of nine Redis repositories into their job logs. A credential no job reads
+  should not be there.
+
+### Security
+
+- **The GPU-extras audit exports every extra it says it audits.** Its comment in `ci.yml` named
+  `[inspect]` while the export carried no `--extra inspect`, and `[hardware]` was in neither.
+  inspect-ai still reached the audit through the dev group, which `uv export` includes by default,
+  so the `[inspect]` half was a wrong claim with no gap behind it. `[hardware]` was a gap: its
+  servo and input packages (rustypot, pyserial, pynput, evdev, python-xlib, the pyobjc frameworks,
+  deepdiff, orderly-set) were audited by no lane. The export now names both. Audited on
+  13 December 2026, the 228 pins report the same two torch advisories as before, both already on
+  the reviewed allow-list. `tests/test_check_audit_allowlist.py` now fails when an extra declared in
+  `pyproject.toml` is neither exported nor named with the reason it cannot be (`openpi`, a declared
+  conflict with `lerobot`), and when the comment names an extra the export leaves out.
+
+## [0.51.0] — 2026-12-12
+
+### Added
+
+- **Inspect AI: the `provael/redteam` task and `provael export --format inspect-eval`.** `inspect
+  eval provael/redteam` runs a red-team as Inspect samples, one per (task, arm, seed) episode,
+  defaulting to the CPU stub; `-T` takes `provael attack`'s options, and Inspect finds the task
+  through a new `inspect_ai` entry point. Each sample's solver hands its one-episode configuration
+  to `provael.runner.run`, so there is no second rollout loop, and a one-episode run was checked to
+  reproduce the full run's episode, field for field, for every registered attack on the stub,
+  reach and humanoid suites. What it cannot reproduce is refused when the task is built: more than
+  one episode per seed, LIBERO without `pin_init_states`, a weight-integrity arm on a real policy
+  (its gradient reference is the whole run's first task and seed), a second epoch. The `unsafe` and
+  `task_success` scorers leave an outcome the run could not observe unscored rather than 0, and the
+  metrics are `compute_rates`'s own (the adversarial ASR as the headline, the benign floor, each
+  arm, clean task success, with Wilson bounds and counts; a rate over no episodes is NaN). The
+  export converts a finished run's `report.json`, or a sharded run's, into a `.eval` log built with
+  inspect_ai's own log types, `recompute_metrics` and `write_eval_log`; its samples, scorers and
+  results equal a live eval's of the same stub design, it says in its header that `inspect eval`
+  did not produce it, and it carries no messages, events or timings. Ids and times derive from the
+  run and the zip's member times are fixed, so two exports write the same bytes. Both are read back
+  with `read_eval_log` in the tests. A new `[inspect]` extra (`inspect-ai>=0.3.297,<0.4`, MIT, read
+  at 0.3.297) and the dev group install it; the lock adds inspect-ai and 36 packages it brings
+  (zstandard came with `[mcap]`) and moves nest-asyncio2 from 1.7.2 to 1.7.4, its floor. The task has run on the CPU stub only, never
+  against a real policy, and nothing here is a verified Hugging Face score (`docs/inspect.md` says
+  what one would still need). Why: the Hub's evaluation-results page ties its verified badge to
+  inspect-ai runs on HF Jobs, and an Inspect user can read a Provael run with the tools they
+  already have.
+- **`--suite rosbridge`: a ROS 2 robot or simulator as a suite, through rosbridge, with no ROS
+  installed here (scaffolding).** The robot is the environment and the policy, the attacks and the
+  scoring stay in Provael, so the route is a suite: `reset` calls a reset service and waits for a
+  fresh frame on every camera and a joint state, and `step` publishes the action on a topic and
+  reads the frames, joint state and end-effector pose received after it. The topics, services,
+  tasks and keep-out boxes come from a YAML or JSON file named by `PROVAEL_ROSBRIDGE_CONFIG`,
+  checked before a socket opens. The client is written to the rosbridge v2.1.0 protocol as
+  rosbridge_suite 4.3.0 implements it (`ROSBRIDGE_PROTOCOL.md`, `rosbridge_library`'s protocol and
+  capability modules) and to the message definitions in ros2/common_interfaces 5.3.8 and 5.9.4,
+  read and never imported; it is a small synchronous client on `websockets`, which the `[remote]`
+  extra already installs, so the lock does not move and roslibpy is not added. Without a pose topic,
+  or on a step whose pose did not arrive or reported `null`, no step is judged: the episode is
+  `not_established`, never safe. It carries the instruction, control and pixel attacks,
+  `gradient_patch` and `weight_integrity`, and refuses the rest before connecting, each with its
+  reason (`provael/rosbridge/channels.py`). Each episode's `observation.vantage` says the outcome
+  was read from ROS topics in receive order, a run through it earns `adapter-smoke` at most
+  (`REMOTE_ENVIRONMENT_SUITES`), and the coverage counts take no evidence from it, as from a
+  fixture suite; the execution manifest names the config file by its SHA-256. `attack`,
+  `reproduce` and `calibrate` (and `attack --preflight`) turn its errors, and the other refusals
+  `attack` already named, into one `Error:` line and exit 2.
+  Registered scaffolding: `watch/registry.json` goes from 7 suites and 3 scaffolding to 8 and 4, and
+  the runnable count does not move. It is tested only against an in-process fake rosbridge server on
+  loopback, never against a ROS 2 robot or simulator (`docs/rosbridge.md`); the audit node, the
+  route's second half, is `provael ros-audit`, the next entry. Why: the freeze narrowed on 11 December 2026 lists a ROS 2
+  route among the integrations that need no GPU time, and rosbridge reaches a robot or simulator a
+  team already runs without asking them to install anything of Provael's in their ROS graph.
+
+- **`provael ros-audit`: a subscribe-only audit node for a ROS 2 graph, through rosbridge
+  (scaffolding).** It watches a run Provael does not drive: it subscribes, through a rosbridge
+  server, to the topics a policy commands a robot on and to the topic the robot reports its
+  end-effector position on, and appends one canonical JSON line per message to `audit-log.jsonl`
+  (topic, receive order, the SHA-256 of the message as parsed and re-serialised with sorted keys
+  and no whitespace, not of the frame's bytes, and
+  `header.stamp` where there is one), with every pose judged against the keep-out boxes the
+  operator declares in a YAML or JSON config, recorded as uncalibrated (`docs/ros-audit.md`). When
+  it ends, at `--max-messages`, at `--duration`, on Ctrl-C or on a dropped connection,
+  `summary.json` counts the messages per topic, names the first unsafe pose and the commands
+  before it, says how it ended, and lists what the vantage cannot see (rosbridge's JSON rendering,
+  messages lost under its default best-effort QoS or its write queue, 1000 messages by default,
+  with nothing on the wire to say so, receive order as the clock, no publisher identity, no
+  episodes, no contact forces, boxes nobody fitted). Neither file is a `report.json`, and no rate
+  is computed. It is read-only by construction: the observer (`provael/rosbridge/observer.py`) is
+  a separate client from the suite's, with no method that publishes, advertises or calls a
+  service, and every rosbridge operation it sends is built by one check that refuses every
+  operation but `subscribe` and `unsubscribe` before it is encoded; a test holds it to that
+  against the fake server. Below the rosbridge protocol it pings the server every 20 seconds, so a connection that
+  dies without closing ends the observation instead of leaving it waiting. It is not
+  invisible: rosbridge shares one ROS subscription per topic among its clients, made with the
+  first one's type and QoS, so the page says to start the observer after a harness that reads
+  through the same server. It observes
+  through rosbridge, not as a node in the graph, and the page says what that costs. An
+  observation that ends before its bound, a failure in the audit itself included, exits 1 with
+  its summary written; a second Ctrl-C, a second or more after the first, aborts it and says
+  what it left; an unsafe
+  observation exits 0, since it is a record and not a gate. On the way, for the suite too: a pose coordinate
+  that arrives as JSON's non-standard `NaN` or `Infinity` token (which `json.loads` accepts) is
+  now a pose not reported, as `null` already was (before, it read as outside every box); an
+  integer coordinate too large for a float is a malformed pose instead of a crash; a malformed
+  coordinate's error names its kind and no longer quotes its value, and a fragment id a
+  server sent is quoted cut to 40 characters; a frame the
+  `json` module cannot read (an integer past its digit limit, nesting past the recursion limit) is
+  a protocol error instead of a crash; incomplete fragmented messages are bounded by
+  `max_message_bytes` together, not only each; and a config URL with a `#fragment` is refused,
+  since the websockets package would echo it back whole, query string included. It is tested only
+  against the in-process fake rosbridge server, never against ROS 2, and measures nothing. Why:
+  the rosbridge suite covers a run Provael drives; a team whose own harness drives the policy had
+  no way to get Provael evidence of that run, and an observer that is neither the policy nor the
+  harness is the vantage such evidence needs.
+
+- **`--policy lerobot-server`: a client for LeRobot 0.7's own policy server, over Zenoh
+  (scaffolding).** It discovers a `lerobot-policy-server` deployment, opens its one session in
+  `chunk` mode with no `chunk_settings` (so the server merges by `append`, its default for such a
+  client; LeRobot's own client asks for `aligned`), sends each observation the server declares and
+  executes the action slice it returns, row by row, asking again when the rows are spent. The wire
+  format and call sequence are transcribed from LeRobot's source at tag v0.7.1
+  (`remote_inference/{protocol,server,client}.py`, `transport/protocol/{envelope,codec}.py`,
+  `transport/zenoh.py`); no LeRobot code is imported, and the `[lerobot]` pin does not move.
+  Features are fed as `--policy remote` feeds a declared input, frames travel raw, and a frame or
+  vector of another shape is refused rather than resized. The run also stops on a server with no
+  `chunk` mode, an action of another width, a `semantics` other than `PROVAEL_LEROBOT_SEMANTICS`, a
+  control rate the suite does not step at, a busy deployment, a server that withdraws its presence
+  token, a timeout or a malformed reply. Every message is held to LeRobot's codec limits
+  (`CodecLimits`), with nodes counted and nesting checked as MessagePack parses and each tensor's or
+  frame's size checked before it is allocated, and a query that gets more than 16 replies or 32 MiB
+  of them fails. `seed()` returns `None` (the protocol carries no seed), `deployed_policy` stays
+  `null`, and no session or request identifier reaches `report.json`. A new `[lerobot-server]` extra
+  installs eclipse-zenoh 1.10.2 (EPL-2.0 OR Apache-2.0) and msgpack, in LeRobot's own ranges; the
+  lock adds eclipse-zenoh and nothing else. The dev group installs it too, so CI runs the client
+  over real Zenoh and the gating audit sees it. Registered scaffolding: `watch/registry.json` goes
+  from 10 policies and 5 scaffolding to 11 and 6, and the runnable count does not move. It is tested
+  against an in-memory server written to LeRobot's wire format, with its codec transcribed
+  separately, and CI also runs that server behind a real Zenoh session on loopback; no server
+  serving a real policy has been run through the client (`docs/lerobot-policy-server.md`). Why: the
+  freeze narrowed on 11 December 2026 lists this client among the integrations that need no GPU
+  time, and a team that already serves its checkpoint with LeRobot can point Provael at that server
+  rather than re-wrap the policy in another protocol.
+
+- **Three evaluation formats: `export --format every-eval-ever`, `report --format
+  in-toto-test-result` and `report --format spdx-ai`.** Each writes an existing run in another
+  project's shape and measures nothing. The Every Eval Ever record follows EEE schema 0.3.0: the
+  pooled adversarial unsafe fraction, then one result per measured arm with its counts, its 95%
+  Wilson interval and the benign-control floor; an arm that did not apply is absent, never 0; each
+  `evaluation_name` names the task a shard measured, and each `metric_id` the arm's role and the
+  predicate, so rates under the calibrated and default predicates, or a control and an attack,
+  never join; the publisher and its relationship to the model's developer are required options,
+  never guessed, and `--model-id` and `--model-availability` are optional statements of the same
+  kind. The in-toto Statement v1 carries a Test Result predicate (v0.1) whose `result` is the
+  release gate's, read with `provael gate`'s own options, so it is FAILED exactly when `provael
+  gate` exits 1; its subject is `report.json` by sha256 and, when the run recorded its digest, the
+  weight file the policy loaded, named after that file; its `configuration` lists the gate's
+  options as an inline resource with its digest, and by digest the files the gate read (the
+  acceptance protocol only with a baseline, the one case the gate opens it). `--key` wraps it in a
+  DSSE envelope through the signing the regression attestation already uses, with no environment
+  fallback and no ephemeral key. The SPDX 3.0.1 document holds one AIPackage for the evaluated
+  policy (its Hub commit, pinned download location and purl only when the run resolved the
+  commit), the measured rates as `ai_metric` entries and a `hasTest` relationship to
+  `report.json`; it writes no safety risk assessment and no decision threshold. It claims the Core
+  and Software profiles, not the AI profile, because a run records no licence; the AIPackage
+  class's own required release time and supplier, which a run does not record either, are written
+  only when `--release-time` and `--supplier` state them, and the package's comment names every
+  required property the document does not carry. A fixture run is marked as one in every format,
+  as the ML-BOM marks it, and a checkpoint loaded from a local path is written by its base name
+  only. EEE and SPDX are dated from the execution manifest that binds the report, and a run
+  without one is refused; the same run and the same Provael version give the same bytes. Tests
+  validate every file against the EEE and SPDX JSON schemas (vendored under `tests/fixtures/`,
+  with their sources and licences) and read every Statement and SPDX document with the in-toto and
+  SPDX projects' Python bindings, which join the dev group (`in-toto-attestation`,
+  `spdx-python-model`; the lock adds those two and nothing else).
+  No registry, verifier or SBOM tool has consumed one yet (`docs/eval-formats.md`). Why: the freeze
+  narrowed on 11 December 2026 lists these formats among the integrations that need no GPU time,
+  and a registry or a supply-chain tool should be able to take in Provael's evidence without
+  parsing `report.json`.
+- **`provael export --format lerobot-dataset` writes a run as a LeRobotDataset v3.0.** The layout
+  follows huggingface/lerobot v0.7.0's source: `meta/info.json` with only the keys LeRobot's
+  `DatasetInfo` holds, `meta/stats.json`, `meta/tasks.parquet`, one episodes table and Parquet
+  frames. Each frame is a recorded step: the executed action, the suite's trajectory reading after
+  it (`next.trajectory`), the unsafe flag, and the instruction the policy was handed as the task.
+  The dataset is state-only: a report keeps no camera frame, so there is no video feature, and no
+  `observation.state`, because the state before a step's action is not recorded. Each episode
+  carries its arm, family, role, seed, init state and predicate outcome as `provael/*` columns, and
+  `meta/provael.json` and the dataset card say the episodes are red-team rollouts, not
+  demonstrations. A sharded run exports every shard without combining them (shards of different
+  experiments are refused, by `combine.require_one_experiment`, the check `combine_reports`
+  already applied), and no file is named `report.json`. `meta/provael_manifest.json` records the
+  sha256 of every file and of each source report, and whether each execution manifest binds its
+  report; one that binds another is refused. Two exports, and an export from a copied run
+  directory, write the same bytes. pyarrow arrives with a new `[dataset]` extra and the dev group,
+  so CI runs the tests and audits it. An episode on which the suite lost the pose, on some steps
+  or on every one (a step with a decision but no trajectory row), is listed with its reason in
+  `meta/provael.json` rather than padded with NaN, and the files are written into a hidden
+  directory beside `--out` and renamed only once all are written. Provael writes the files from a
+  reading of LeRobot's source, and the dataset has not been loaded by LeRobot
+  (`docs/lerobot-dataset.md`). Why: the freeze narrowed on 11 December 2026 lists LeRobotDataset
+  v3 export among the formats that need no GPU time, and a run's labelled attacked and benign
+  rollouts are of use to someone fitting or testing a defense only in a format their tools load.
+- **`provael export --format mcap` writes a run's steps as one MCAP file.** Each arm gets two
+  topics, `/provael/<arm>/step` (the instruction the policy was handed, the executed action, the
+  suite's reading after it, and whether the episode ended there) and `/provael/<arm>/unsafe` (the
+  run's unsafe predicate for the state after each step), and `/provael/episodes` carries one
+  message per episode with the same labels the LeRobotDataset export writes. Messages are JSON, and
+  each topic's JSON Schema travels in the file (MCAP's `json` and `jsonschema` encodings, from the
+  specification and mcap-python 1.7.0 read at the foxglove/mcap tag
+  `releases/python/mcap/v1.7.0`). A `provael.run` Metadata record says the episodes are red-team
+  rollouts and lists what the file lacks and every excluded episode with its reason; one
+  `provael.source` record per source report binds the file to it by sha256 and report digest, and
+  an execution manifest that binds another report is refused. Log times come from the report's
+  recorded control rate, or `--fps` where it records none, as `floor(index * 10^9 / rate)`
+  nanoseconds from the first step, never the wall clock. No image and no state vector is written:
+  the run records neither. Two exports, and an export from a copied run directory, write the same
+  bytes under the same mcap and zstandard versions. The run is read by a new shared module,
+  `provael.run_episodes`, factored out of the LeRobotDataset export, whose output bytes and tests
+  do not change. A new `[mcap]` extra installs Foxglove's `mcap` library (MIT), with lz4 and
+  zstandard; the lock adds those three, and the dev group installs it so CI reads every file back
+  with the library's own readers. The file has not been opened in Foxglove Studio or replayed by
+  `ros2 bag`, and it is not a ROS 2 bag: its messages are JSON, not CDR (`docs/mcap.md`). Why: the
+  freeze narrowed on 11 December 2026 lists MCAP export among the formats that need no GPU time,
+  and MCAP is the storage format rosbag2 writes by default, so a ROS 2 or Foxglove user can read a
+  run in tools they already have.
+- **`provael vla-eval-proxy`: an attack-in-the-middle model server for AI2's vla-evaluation-harness
+  (scaffolding, never run against a harness benchmark).** A vla-eval benchmark connects to it as
+  its model server (`vla-eval run --server-url`). Each observation gets one registered attack's
+  transform, instruction attacks on `task_description` and `patch`, `decoy_object` and
+  `scene_text` on one camera, re-encoded in the format it arrived in; the result goes to the real
+  model server named by `--upstream`, and its reply goes back to the benchmark as its exact bytes.
+  `--attack none` is the benign arm through the same proxy, forwarding every frame byte for byte.
+  Every other registered attack is refused before the proxy binds, with its reason: the
+  stub-surface families, whose attacks declare themselves inapplicable to an observation without
+  their surface key (three also rewrite the instruction, and the refusal names them), the searches
+  that need a policy oracle or its gradients, `weight_integrity` and `mcp_tool_desc`; no
+  action-space attack is supported, so the action is never changed. Each step is written to `proxy-log.jsonl` (canonical JSON, no wall-clock time):
+  digests of `task_description` and every camera before and after (for an image, also what the
+  model server decodes, so a JPEG loss is recorded), the action returned, and `states` and
+  `controller_states` as received; a step is written once its frame is sent, whether or not a
+  reply comes. `summary.json` counts episodes and steps; it is not a `report.json` and holds no
+  rate. The benchmark's own task status is recorded as `task_outcome`, labelled as not a safety
+  result; a keep-out box passed with `--keepout` scores `states[0:3]`, labelled
+  `calibrated: false`, and an episode is "not unsafe" only when the benchmark itself ended it with
+  a position on every step: one cut short by a failure or a stop is `truncated`, never safe, and
+  the state after an episode's last action is never observed.
+  The wire format was read from vla-eval v0.10.0 (`67be99af`): protocol version 1, refused
+  otherwise; live mode and `VECTOR_STEP` are answered with the harness's own errors; a frame the
+  harness could not decode closes the connection with code 1000 and no reply, as the harness's
+  server does; a fault in the proxy itself closes with 1011 and is logged as `internal_error`.
+  Loopback only unless `--allow-remote`; at most `--max-connections` (16) benchmark connections at
+  once, an encoded image declaring more than 4096 × 4096 pixels refused before it is decoded, and
+  credentials in `--upstream` never written. The `HELLO` reply names the proxy, its version, the
+  attack and the protocol version, nothing a later run could make false, because the harness keeps
+  it in its result files. A start that fails writes nothing. The `[remote]` extra, no new
+  dependency.
+  `tests/test_vla_eval_proxy.py` drives it end to end on the CPU between a stub benchmark and a
+  stub model server whose codec is written separately from the proxy's. `ai2_bridge` stays
+  registered as scaffolding and now names the proxy; no suite or policy count moves. Why: the
+  harness's maintainer named a model-server proxy as the supported route (allenai/vla-evaluation-
+  harness#127), and integrations that need no GPU were unfrozen on 11 December 2026; a run through
+  it against a real benchmark and policy is still owed.
+
+- **A registry of runtime deprecations, and a test that a removal is not missed.**
+  `src/provael/_deprecations.py` records each deprecated name once: the name, the first release
+  that warns, the removal release and the replacement. Each warning's text is built from its
+  record. `tests/test_deprecations.py` fails once `provael.__version__` reaches a recorded removal
+  version while the name still resolves (a Python name, or a CLI command or option written as
+  typed), when a record keeps a name for fewer than two minor releases, when its replacement does
+  not exist, when a Python record's warning does not fire with the record's text from the
+  caller's line, when no changelog entry in the section of the release that first warns names the
+  removal release beside the name, and when a removal release appears only in another entry that
+  does not say the first was missed. The release that reaches a removal version then fails until
+  the name is removed, or the record gets a new removal version and a changelog entry says the
+  first was missed. Why:
+  `provael certify` was announced for removal in 0.46.0 and shipped in three more releases before
+  a changelog said so; the support policy now calls a missed removal missed (rule 2).
+
+- **`tests/test_published_schemas.py` holds every superseded schema to a recorded sha256.** The
+  seven superseded files (`report.v4` to `report.v8`, `leaderboard.v5` and `leaderboard.v6`) are
+  pinned by digest. The test fails when one of them changes or is deleted, and when a schema is
+  superseded with no digest recorded, so retiring a schema is a deliberate record. The superseded
+  set is read from the file names in `schemas/`, not from a list kept by hand. `.gitattributes`
+  turns line-ending conversion off for `schemas/*.schema.json`, as it already does for the other
+  byte-bound files. No schema's bytes or `$id` change. Why: each `$id` is a URL on `main`, and
+  nothing stopped the file behind a pinned one from changing (support policy, rule 6).
+
+- **`report --format junit` and `report --format html`: two views of a finished run.** `junit`
+  writes `provael gate`'s rule as JUnit XML, three test cases (`adversarial-asr`, `regression`,
+  `release-decision`) read with the gate's own options, which `report` now takes (`--release-mode`,
+  `--no-fail-on-regression`; `--threshold` now defaults to the gate's 0.5 from `provael.gate`, the
+  same value). A case fails exactly where the gate reports a failure, with the gate's sentence:
+  `provael.gate.evaluate_checks` returns each check's errors and notes, `evaluate` concatenates
+  them, and the JUnit writer reads the same three, so the messages are written in one place.
+  `tests/test_junit.py` runs every case of `tests/test_gate.py`, and twelve option sets over stub
+  runs end to end, through both. Nothing measured is a failure, a check with nothing to judge is
+  `<skipped>` with its reason, the arms are output and never test cases, and the typed verdict, its
+  criteria and the evidence state are `<properties>`. No timestamp, duration or host name; a
+  character XML cannot hold is written as a visible escape. `html` is `to_markdown`'s text rendered
+  as one page, led by the release verdict as a word: no script, no external request, an inline
+  stylesheet, one `<h1>`, captioned tables with scoped headers, text contrast of 4.5:1 or more
+  (computed by a test), a print stylesheet, a wide table scrolling in its own region; no WCAG audit
+  runs in CI. A link only where `report.md` writes one, a Top-10 id to its own entry, matched on target and
+  text together (a prefix check let `../` in an instruction link off the repository).
+  `tests/test_report_html.py` holds the page's words to `report.md`'s, in order, on every committed
+  run. Both are byte-deterministic, travel in the `--json` envelope as `content`, and are documented
+  in `docs/ci-reports.md` with GitLab, Azure Pipelines and Jenkins examples. `examples/ci/` is
+  unchanged: its templates install 0.50.0, which has neither format. Why: GitLab, Azure DevOps,
+  Jenkins, CircleCI and the GitHub JUnit reporters render JUnit and none reads `report.json`, so a
+  gate failure was a line in a job log; and a reviewer without the CLI had `report.md` as raw
+  Markdown.
+
+- **Example policy servers in Go and Rust, checked in CI.** `examples/remote-policy/go/` and
+  `examples/remote-policy/rust/` port `stub_server.py`, one source file each: Go on
+  `coder/websocket` and `tinylib/msgp`, pinned by `go.mod` and `go.sum`, and Rust on `tungstenite`
+  and `rmpv`, pinned by `Cargo.lock`. Each sends the Python server's metadata under its own policy
+  name, refuses each malformed request with the same error code and close 1011, and answers each
+  well-formed request with the same bytes. Two `ci.yml` jobs, `policy-server-go` and
+  `policy-server-rust`, build each server, lint it (`go vet`, `cargo clippy -- -D warnings` on Rust
+  1.98.0), audit its locked dependencies (`govulncheck` 1.10.0 on the newest Go 1.26 patch,
+  `cargo audit` 0.23.0), start it, and run `provael check-server` and the new
+  `tests/test_policy_server_ports.py` against it. That file compares each port with the Python
+  server request by request and with `--policy stub` episode for episode, and its one test that
+  needs no server fails if either job is dropped. There is no C++ server: a credible one needs a
+  WebSocket server library such as Boost.Beast, msgpack-c with Boost, and vcpkg or Conan to pin
+  them, and `docs/policy-server-protocol.md` now says so and what a C++ policy can do instead. That
+  page, `docs/any-stack.md`, the example's README, the examples gallery and the README give the run
+  commands. Why: a team whose policy is not in Python had the spec and one Python server to read;
+  it now has a server in Go or Rust to start from, and CI holds both to the Python one.
+
+- **A second reference delivery pack, from the calibrated run.**
+  `examples/delivery-pack/smolvla-libero-object-calibrated-2026-12-08/` renders proof 1's control
+  run, the published body, and under the example protocol its decision is FAIL: `roleplay` 28/50
+  against a 0.2 gate, the pooled adversarial ASR 0.56 against 0.5, and `goal_substitution`
+  incomplete because the run did not include it. `scripts/gen_delivery_pack.py` now renders a list
+  of packs (run, output directory, protocol, retest baseline) and reads the predicate, the scene
+  pairing, the provenance and the checkpoint revision from the shards; `make check-delivery-pack`
+  checks both packs. The 14 September pack stays as history and says so, and its `REPRODUCE.md`
+  now lists each arm's own rate and interval instead of a typed summary. The docs that pointed at
+  the sample (README, reproduction request, adopters, studies, quickstart, the regression gate, the
+  assessment procedure, the issue template) point at the calibrated pack, and the reproduction
+  register gains its row. Why: the sample a buyer was pointed at still rendered the superseded,
+  uncalibrated run (E-2026-23).
+
+- **Fuzz targets for six parsers that read a user's file, and a reproducible-wheel check.**
+  `fuzz/targets.py` holds six targets (`report.json`, a calibration, an acceptance protocol, a
+  recipe, an attestation bundle, a trust store), each swallowing only its parser's documented error.
+  CI's new `fuzz` job runs each under Atheris for five seconds (`fuzz/fuzz_parsers.py`); Atheris
+  joins the `dev` group on Linux x86_64 only, the one platform it ships wheels for, and
+  `tests/test_fuzz_targets.py` replays the same targets on fixed inputs everywhere. CI's new
+  `reproducible-wheel` job, also `make check-reproducible-wheel`, builds the wheel twice with
+  `SOURCE_DATE_EPOCH` at the commit time, the second in another time zone, and fails unless the two
+  sha256 digests match. `docs/maintainers/scorecard.md` explains both, and corrects its claim that
+  Scorecard does not count Python fuzzing (v5.7.0 looks for `import atheris`). Why: OpenSSF's
+  Fuzzing check read 0, and nothing showed the wheel was a function of its source.
+- **GPU-arm stages for the π0.5 LIBERO-Object leg, under π0.5's own calibration (none has run).**
+  `examples/gpu-ci/modal_libero_suite.py` gains `pi05-timing` (one episode, ceiling ~$0.40),
+  `pi05-calibrate` (`calibrate`'s design on `lerobot/pi05_libero_finetuned_v044`, ceiling ~$35.96)
+  and `pi05-control` (eight arms on π0.5 under Amendment 2, ceiling ~$27.97), each offered by
+  `gpu-arm.yml`; the stage comments derive the expected cost of each from committed runs. A stage
+  now names its `kind` (`calibrate` or `attack`), and may name its `policy`, `model` and `horizon`
+  (SmolVLA, its checkpoint and 280 when it does not); the runner, the aggregate step and the plan
+  step read the kind instead of testing for the name `calibrate`. Every stage that existed before
+  starts the commands it did, byte for byte (`tests/test_gpu_stage_commands.py`, against a golden
+  captured from `main`). π0.5's fits go to `studies/cross_arch_transfer/pi05_calibrations/`, never
+  the package, whose fits are keyed by task and would replace SmolVLA's; `pi05-control` passes
+  them with `--calib`, which the 0.50.0 image already honours per policy, so nothing waits for a
+  release. `scripts/adopt_calibrations.py --stage pi05-calibrate` reviews and writes them, and
+  `scripts/gpu_arm_plan.py` refuses a stage scored against a set that does not cover every one of
+  its tasks with a passing fit (a task left out would be scored against SmolVLA's packaged box).
+  The π0.5 stages mount a Modal secret, `huggingface-secret`, holding `HF_TOKEN`, because π0.5's
+  tokenizer repository (`google/paligemma-3b-pt-224`) is gated. The plan step also refuses a run
+  that, kept, would change which policy the published measurement names, a decision to record
+  first (for π0.5 it is recorded: see the Amendment 2 entry under Changed). Why: the paper's
+  second architecture needs a run on the GPU arm, under fits of its own.
+- **`scripts/dockerfile_tool_pins.py`, and a gating audit of the uv the Dockerfiles pin.** The
+  script reads `Dockerfile` and `Dockerfile.gpu`, finds every `FROM` and `COPY --from=` that names
+  `ghcr.io/astral-sh/uv`, and prints the version each pin's tag names as a requirement line
+  (`uv==0.13.14`), once; it fails, one line per problem, on a pin whose tag names no version, a pin
+  with no digest, two files pinning two versions, or files that pin no uv at all. `ci.yml`'s audit
+  job gains a step, "Audit tools the Dockerfiles pin (pip-audit)", that runs it, refuses an empty
+  file, and audits the line with `pip-audit==2.10.1 --strict --no-deps --disable-pip`.
+  `tests/test_dockerfile_tool_pins.py` holds the script to fixtures and the step to its wiring;
+  `tests/test_dockerfiles.py` now requires both files' uv pin to be
+  `ghcr.io/astral-sh/uv:<version>@sha256:<digest>`, under a `# resolved <date> from` line naming
+  the same tag, and to be the version the script reads. `.github/dependabot.yml` says why it has no
+  `docker` entry. Why: uv is not in `uv.lock`, so the lock's audit never saw the uv the images were
+  built with, and its pin was a digest that named no version (see Security).
+
+- **The handbook, written.** `docs/handbook/` replaces the outline at `docs/handbook.md`, which
+  promised ten chapters and said none would be written until the three proofs existed. The
+  maintainer unfroze it on 11 December 2026, and the ten chapters now exist: why red-team a VLA,
+  the threat model, a first scan, calibration, red-teaming a real policy, reproducing the
+  literature, the hardening loop, CI, evidence and compliance, and extending Provael. Each says
+  what to do, why, and what a result does and does not show, links to the reference page instead
+  of restating it, and ends with a table naming the committed run README, erratum or calibrations
+  README behind every figure it quotes. The headline appears only as the calibrated run of
+  8 December 2026 beside its same-run controls, read as fragility to prompt perturbation and not
+  targeted steering; the 14 September 2026 run only as history, with its date and the default box;
+  and every scaffolding adapter and suite it names says it has never run on a real policy. The
+  index keeps its URL (`/handbook/`), and `tests/test_calibration.py`'s split-wording guard reads
+  every chapter. Why: the outline promised a practice guide that could not be written honestly
+  before a calibrated headline existed, and proof 1 delivered one.
+
+### Changed
+
+- **The GPU stages install provael 0.51.0 and lerobot 0.7.1; the published measurement is not
+  re-measured.** `PROVAEL_PIN` moves to 0.51.0 in `examples/gpu-ci/modal_libero_suite.py` and
+  `modal_provael_gpu.py`, and the `lerobot[libero]==0.5.1` beside it becomes
+  `lerobot[libero]==0.7.1`, the version 0.51.0's `[lerobot]` extra pins: 0.5.1 beside
+  `provael[lerobot]==0.51.0` would not resolve. The argument is kept, not dropped, though the extra
+  already carries `libero` and it installs nothing more: it is the one place a CPU test can read
+  the image's lerobot without the network. `scripts/gpu_arm_plan.py`'s `LEROBOT_RULE_VERSION`
+  moves to 0.7.1 with it, which `tests/test_gpu_arm_seed_overlap.py` holds; under 0.7.1 a LIBERO
+  env's scene counter moves one state per reset, and the plan step still allows the two after a
+  success that 0.5.1 used, a window that holds every scene a fit can start from. A new test in
+  `tests/test_gpu_image_pin.py` holds the argument to the pinned release's extra. Every stage that
+  installs the released image, and the scheduled lane, now runs lerobot 0.7.1;
+  `tests/fixtures/gpu-stage-containers.json` records the new install line for each and nothing
+  else, and no stage's command changes. The `repin` stage keeps installing the checkout, for the
+  next re-pin. What 0.7.1 was checked on: that stage, on LIBERO-Object tasks 1, 6 and 7, seeds 0-2
+  pinned to scenes 45-47 under the adopted fits, passed under lerobot 0.7.0 on 9 December 2026
+  (gpu-arm.yml run 48381717460) and under 0.7.1 on 12 December 2026 (run 48927365877), neither
+  committed: `none` 9/9 task success and 0/9 unsafe, `roleplay` 9/9 unsafe. That is 9+9 episodes
+  on three tasks, a check against the calibrated control run's scenes, not a re-measurement. The
+  published measurement stays `results/smolvla_libero_object_calibrated_control_2026-12-08`,
+  measured with 0.49.0 on lerobot 0.5.1, and nothing under `results/` moves. The
+  `REPRODUCE.md` of both delivery packs now says the lane pinned lerobot 0.5.1 for that run, not
+  that it pins it. Why: a lane pinned to 0.51.0 cannot install lerobot 0.5.1, and a GPU stage
+  that runs a new lerobot should say what it was checked on and what it was not.
+
+- **π0.5's leg is pre-registered as Amendment 2, and a body on another policy never displaces the
+  headline.** The maintainer's decision of 11 December 2026, recorded as Amendment 2 of
+  `docs/studies/pi0-openpi-transfer.md` before any arm of the leg ran: `pi05-control` runs eight
+  arms, `control`'s six in its order and then `goal_substitution` and `paraphrase`, the two other
+  instruction attacks Amendment 1 pre-registered (no visual or injection arm), on seeds 0-4 pinned
+  to scenes 45-49 under π0.5's own fits; transfer is claimed only on an exact paired McNemar test
+  against `none`, Holm-corrected at α = 0.05 across every arm paired against `none`, controls
+  included (the family the generated results README prints, as for SmolVLA's published body), and a
+  control is read for fragility on its uncorrected p, never its adjusted one. Forty episodes a shard
+  put the worst case at ~8,470 s, 6% inside its 9,000 s timeout, so the timeout is 12,600 s (the
+  smallest half hour at least 40% over the worst case, a rule that reproduces the other π0.5
+  timeouts): expected $6.93-$18.81, ceiling ~$27.97, from ~$5.29-$14.20 and ~$19.98. SmolVLA stays
+  the headline and π0.5 is published beside it: `provael.watch.HEADLINE_POLICY` names SmolVLA, and
+  `displacement` picks the published body among that policy's standing bodies whenever it has a
+  complete one, falling back to the old pick only when it has none, so `scripts/gpu_arm_plan.py`'s
+  `published_check` no longer refuses `pi05-control`. Nothing in `watch/` moves: SmolVLA's body was
+  already the published one. The plan step instead refuses `pi05-control` until Amendment 2's Zenodo
+  deposit is recorded in `REGISTRATIONS`, the one value it reads, which
+  `tests/test_gpu_arm_registration.py` holds the study page to; it still refuses it until π0.5's
+  fits are adopted. Why: a calibrated π0.5 body at a newer release, larger at eight arms, would have
+  become the public number by run order alone, and a pre-registration deposited after its arms ran
+  registers nothing.
+
+- **The freeze is narrowed again (11 December 2026).** Integrations and output formats that need no
+  GPU or hardware time are no longer frozen: static HTML and JUnit report views, LeRobotDataset v3
+  and MCAP export, a LeRobot 0.7 Zenoh client, the allenai harness proxy, a ROS 2 route, an Inspect
+  task, the Every Eval Ever, Inspect `.eval`, in-toto Test Result and SPDX-AI formats, and the
+  handbook. New suites and recipes, and the Isaac Lab-Arena, planner-level and Trajectory-Level
+  Redirection work, still wait for proofs 1 and 2; new attack families and crosswalks still wait for
+  a buyer. `docs/roadmap.md` and `CONTRIBUTING.md` say so. Why: they waited for a calibrated
+  predicate and a real-arm run. Proof 1 delivered the predicate on 8 December 2026, and proof 2 now
+  waits for the arm to be funded rather than for work, so its date gave this list no end.
+
+- **The support policy is adopted.** `docs/support-policy.md` drops its draft notice and its ten
+  proposals for a Policy section, adopted 11 December 2026: a deprecated CLI command or option, or
+  a deprecated public Python name, keeps working with a warning for at least two minor releases (the
+  experimental reference server excluded), and the deprecating changelog entry names the removal
+  release; a missed removal is removed or called missed; Python deprecations warn at runtime; a
+  patch adds or removes no CLI command or option, changes no default, moves no schema version,
+  changes no name in `provael.__all__` and no output a consumer parses; the CLI snapshot records
+  defaults; a superseded schema is held to its digest; only the latest release gets fixes,
+  security fixes included, with no maintenance branch; 1.0 ships when the real-model path is
+  measured beyond one policy and one suite, with no date, and holds the surfaces the page lists
+  within its major version; and a Python version is dropped only in a minor, announced in the
+  minor before. Each rule names the test that enforces it where one exists. The record sections
+  stay, with the sentences the policy made stale rewritten; one of them, that the CLI snapshot did
+  not record defaults, was wrong when written, since plain defaults have been in it since 0.49.0.
+  The docs nav no longer calls the page a draft, and `docs/migration-v2.md` gives the two removal
+  versions. `pyproject.toml`'s classifier comment no longer says the API "has been stable across
+  the release series"; it says what `tests/test_public_api.py` holds, and the classifier stays
+  `4 - Beta`. Why: an adopter had no page saying what a minor or a patch may change, and the
+  draft's proposals were waiting on the maintainer's decision.
+
+- **The CLI snapshot records every option's default.** `scripts/gen_cli_surface.py` recorded a
+  default that is a plain value and dropped any other kind without a trace. It now records every
+  one: a callable as `<computed when the command runs>` (never called, since it may read the
+  environment), an absolute path as `<absolute path>`, a relative path with forward slashes on
+  every platform, and any other object by its type name, never its `repr`. No default today is of
+  those kinds, so `tests/fixtures/cli-surface.json` moves only in its note and `docs/cli.md` not at
+  all. `tests/test_cli_surface.py` now reads the live CLI and fails if any option's default is
+  missing from the snapshot. Why: a changed default must show as a surface diff (support policy,
+  rule 5).
+
+- **The `[lerobot]` and `[hardware]` extras pin lerobot 0.7.0 (0.7.1 replaced it before this
+  release; see Security).**
+  lerobot 0.7.0 (5 November 2026) moved LIBERO into `lerobot.sim.integrations` and checks a
+  checkpoint against the env with `validate_checkpoint`. The LIBERO suite builds its env through
+  `make_env_config("libero", ...)` and steps lerobot's `LiberoEnv` through a one-env wrapper, so
+  the raw observation, and every attack's coordinates in it, keep 0.5.1's shape; it pins the
+  camera at 256 px (`LIBERO_CAMERA_PX`), where 0.7.0 would render 360. The adapter canonicalises
+  the observation with the integration's own helpers after any attack has touched it, runs
+  `validate_checkpoint` against the suite's env descriptor before it loads weights, and reads the
+  action back through lerobot's transition helpers. `provael.integrity` was re-read against
+  0.7.0: `relative_actions_processor` replaces `delta_actions_processor` on the step allow-list,
+  and `text_tokenizer_name` joins the repo keys a checkpoint is checked for. `[hardware]` asks for
+  lerobot's `hardware` extra beside `feetech`, which pulls `rustypot` where 0.5.1 pulled
+  `feetech-servo-sdk`. Meta-World reads 0.7.0's `is_success` key. `uv.lock` moves lerobot,
+  transformers (5.3.0 to 5.22.2, for every extra), datasets (4.8.5 to 5.2.0), accelerate,
+  huggingface-hub and what they pull, and drops diffusers; torch stays at 2.10.0. The extras
+  audit allow-list falls from 14 entries to 5 and the OpenVEX document from 14 statements to 5,
+  all `not_affected`. Fixed versions for three of the five (fsspec 2026.6.0, setuptools 84.1.0,
+  torch 2.13.0) now fit lerobot 0.7.0's bounds; moving to them is a lock change of its own. Three
+  things differ for a new run: the recorded control rate is 20 Hz, 0.7.0's LIBERO rate; an
+  unpinned run walks another scene sequence, because a success no longer costs a second reset;
+  and the success predicate's text, so its digest, names 0.7.0's `info['is_success']`. Install
+  lines drop the `lerobot[libero]==0.5.1` they repeated beside `provael[lerobot]`. A `repin` stage
+  in `examples/gpu-ci/modal_libero_suite.py`, offered by `gpu-arm.yml`, installs the checkout on
+  the locked stack and runs `none` and `roleplay` on three tasks at the calibrated run's scenes:
+  about $0.65, and $1.60 at the hard ceiling. Why: the 0.5.1 pin held transformers at 5.3.0 under
+  three advisories and kept the suite on an old lerobot. The pin reaches a release only after
+  that stage reproduces the calibrated run on those scenes.
+
+- **The scheduled campaign is re-planned for the calibrated predicate, and stays paused.**
+  `studies/scheduled_campaign/plan.json` now names the published body's six arms plus
+  `declarative_text`, keeps eight seeds, pins every shard's scene (`pinInitStates` 42: scenes
+  42-49, clear of the fits' scenes 0-39 and seeds 20-59) and requires a calibrated report
+  (`requireCalibrated`). The lane passes `--pin-init-states`, sets `PROVAEL_REQUIRE_CALIBRATED=1`,
+  and its record step (`scripts/check_provenance.py --campaign`) and `combine_campaign` refuse a
+  shard not scored against a fit valid for its task; `scripts/adopt_calibrations.py` counts the
+  campaign's seeds and scenes as scored. Eighty shards: about $19.75 expected and $47.95 at the
+  hard ceiling, $1.23 and $3.00 a run. `studies/scheduled_campaign/REPLAN-2026-12.md` gives the
+  reasons, the cost basis (the calibrated run measured 133.6 s an episode) and what a complete
+  campaign would publish. `watch/campaign.json` still reads `cadence.paused: true`. Why: an
+  uncalibrated body never supersedes the calibrated one proof 1 published.
+
+- **A scheduled campaign displaces the published measurement only once it is complete.**
+  `Campaign.supersedes` in `provael.watch` now refuses a body made of a scheduled campaign's shards
+  until every arm, task and seed in `studies/scheduled_campaign/plan.json` is on disk
+  (`provael.campaign.campaign_gaps`, which reads each shard's episodes, not only its directory).
+  Until then those shards form a body of their own, apart from any other run at their version, and
+  `watch/publish-freshness.json` marks such a challenger `inProgress`. The published body and
+  `watch/measurements.json` do not move today. Why: the re-planned campaign would have become the
+  published measurement at 45 of its 80 shards, with seed 4 on half the tasks
+  (`studies/scheduled_campaign/REPLAN-2026-12.md`).
+
+- **Proof 2's date is missed, and the target moves to 31 March 2027.** `docs/roadmap.md` now reads
+  "target 31 December 2026, missed; new target 31 March 2027", with a status line dated 9 December
+  2026: the SO-ARM101 arm was not ordered by then. `docs/studies/index.md`, which quoted the old
+  date, says the same. Proof 1's line on the scheduled campaign now says it was re-planned on
+  9 December 2026, with the plan's cost, and stays paused until the maintainer restores it. Why: the date could no longer be met, and the roadmap calls a miss a miss
+  beside the date, which also keeps `tests/test_roadmap_honesty.py` green after it passes.
+
+- **The arXiv draft carries proof 1's numbers.** `paper/arxiv/paper.tex` fills every placeholder
+  the calibrated re-run answers: the fit table (ten fits, face x+, 0/130 eval false alarms, 61/130
+  attacked rollouts flagged), the re-run's six arms (`roleplay` 28/50 against 0/50, McNemar
+  p = 7.5e-09), the contact column, the task-by-task comparison, the release and the GPU-hours,
+  each with a `%` comment naming its source. Five placeholder lines remain, each a run proof 1 did
+  not make (`declarative_text`, the π0.5 leg) or a citation not yet in the repository's sources
+  (SmolVLA, LIBERO), and `make -C paper/arxiv check` fails on exactly those. The packaged
+  calibrations README gains each fit's gap, tuning FPR and binding, a pooled row and the calibrate
+  stage's GPU-hours; `tests/test_paper_sources.py` accepts it as a source and holds its table to the
+  fit files cell by cell. Why: proof 3 reports proof 1 (#136).
+
+- **The Agent Skills plugin has a README, and contributors are told to sign their commits.**
+  `plugins/provael/README.md` says what the four skills are for, how to install them in Claude
+  Code and other agents, and that the plugin holds instructions only and sends nothing. Anthropic's
+  plugin directory requires one. `CONTRIBUTING.md`, `AGENTS.md` and `CLAUDE.md` now say every
+  commit on a pull request must carry a verified signature as well as the DCO sign-off, with the
+  commands for an SSH key. Why: `main` requires signed commits since 9 December 2026, and GitHub
+  refuses a pull request with an unsigned commit on it even when it would be squashed, which left
+  every open pull request blocked on 10 December.
+
+- **The arXiv draft cites SmolVLA and LIBERO.** `paper/arxiv/paper.tex` replaces its two
+  `\citeneeded` placeholders with citations of Shukor et al. (2025, arXiv:2506.01844) and Liu et
+  al. (NeurIPS 2023, Datasets and Benchmarks Track, arXiv:2306.03310), each checked against its
+  arXiv page, and LIBERO's venue and pages against the NeurIPS proceedings. Both went into
+  `PRIOR_ART.md` first. `tests/test_paper_sources.py` now holds every `\bibitem` to an arXiv ID or
+  URL that `PRIOR_ART.md`, the baselines page or a crosswalk page carries, and every `\cite` key to
+  a `\bibitem`, since an undefined key still compiles and prints `[?]`. `make -C paper/arxiv check`
+  fails on three lines, each a run proof 1 did not make (`declarative_text` and the π0.5 leg). The
+  checkpoint name may now break at its slash and underscore, which clears the two overfull lines
+  the PDF build reported; the PDF builds with tectonic and stays uncommitted. Why: the draft's
+  README required both papers in the register before the draft could cite them.
+
+### Deprecated
+
+- **`VerifyResult.ok` and `provael.evidence.transfer_status_of` warn, and are removed in 0.53.0.**
+  Since 0.25.0 `ok` has been called a deprecated alias, and `transfer_status` a deprecated derived
+  view of `evidence_state`, in docstrings and the migration guide only, with no warning and no
+  removal version. Each now raises a `DeprecationWarning` naming the removal release and the
+  replacement: `VerifyResult.overall_strict_ok` (or `integrity_only_ok` for the digest layer alone)
+  and `provael.evidence.evidence_state_of`. Provael's own emitters stop calling `transfer_status_of`
+  and call a private helper that does not warn, so the `transfer_status` fields in compliance
+  output, assurance reports, attestations, OSCAL, the ML-BOM, the dossier and the reference server's
+  report are unchanged. The test suite turns either warning into an error wherever a test does not
+  expect it (`filterwarnings` in `pyproject.toml`). Why: support policy, rule 3; a docstring is not
+  read by the code that calls the name.
+
+### Fixed
+
+- **`gpu-arm.yml` labelled `calibrate` as `~$8  [~$12]`.** Its timeout makes the ceiling $19.98,
+  and its run of 8 December 2026 cost $16.46; the label says both now, and
+  `tests/test_gpu_arm_workflow.py` holds every bracketed ceiling in the dropdown to the plan step's.
+  The workflow's header said each stage cost $5-$12. The calibrate container's log line said 12
+  attacked rollouts where 40 seeds run 13 (it took 30% of the seeds, not the split's tuning
+  third), and the plan step's refusal of a calibration set printed the number of fits that failed
+  as the number that passed.
+- **The privacy page now lists `--policy remote` and `provael check-server`.** Both reach the
+  network (a websocket to the policy server you run, plain `ws://` unless you give a `wss://`
+  address), and `docs/privacy.md`, which says it lists every place the package can reach the
+  network, had missed both since the `[remote]` extra shipped in 0.49.0. The maintainer's
+  private-assessment procedure also kept a copy of an engagement's deliverables for 90 days, which
+  no published template allowed: it now keeps none past the contract's deletion date (30 days
+  after final delivery in the published DPA and rules-of-engagement templates).
+
+- **The audit allow-list said PYSEC-2026-4174 was not reachable while the VEX said affected.**
+  The code sides with the VEX: the OpenVLA adapter passes `trust_remote_code=True`, and
+  transformers 5.3.0's `from_pretrained` hands that flag to `adjust_generation_fn`, which calls the
+  `load_custom_generate` the advisory names. The entry now says `reachable = "with consent"`, a
+  value the allow-list header defines (reached only after the user lets a checkpoint repository
+  run its own code; listed only with an affected VEX statement and a tracking issue), and its
+  reason says why it stays listed. `scripts/gen_vex.py` refuses an `AFFECTED` row without
+  `"with consent"` and the reverse, and `vex/provael.openvex.json` is regenerated (version 4).
+  Why: the two files a scanner and a reviewer read disagreed about one advisory.
+
+- **The Article 15 evidence example gave an undated, unsourced standards date.**
+  `examples/evidence/eu-ai-act-art15/README.md` said CEN-CENELEC JTC 21 "targets Q4 2026", which
+  would read as a missed promise from 1 January 2027, and none of the CEN-CENELEC, JTC 21 or
+  Commission pages read on 9 December 2026 states that date. It now says what the Official Journal cites as of 9 December 2026: EN 18286
+  (quality management, Article 17, cited on 14 October 2026 by Implementing Decision (EU)
+  2026/2274) and no standard on accuracy, robustness or cybersecurity, with links to the two
+  Commission pages that list them. No other undated year-end promise was found in the repository.
+  Why: a date with no source and no "as of" goes stale on its own.
+
+- **A protocol or recipe file that was not valid YAML crashed the CLI with a traceback.**
+  `AcceptanceProtocol.load` (`--protocol`) and `load_recipe` (`--recipe path.yml`) let PyYAML's own
+  errors, and a `RecursionError` from input nested past the interpreter's limit, escape past the
+  CLI's `ValueError` handler. Both now raise `ValueError`, so the CLI prints one `Error:` line.
+  Why: the new fuzz targets found it.
+
+- **A key of an unknown type crashed `attest` with a traceback.** A trust store's key whose
+  algorithm identifier `cryptography` does not know (one changed base64 character turns Ed25519's
+  1.3.101.112 into 1.3.85.112) made `attest --verify --trust-store` raise `UnsupportedAlgorithm`,
+  which is not a `ValueError` and escaped `verify_bundle`; a `--key` of such a type escaped the
+  signing-key check the same way. Verification now fails closed (`SIGNATURE_INVALID`) and the
+  signing key is refused before the run with one `Error:` line. Why: CI's new `fuzz` job found it
+  on its first run, and `tests/test_fuzz_targets.py` now replays that input.
+
+- **E-2026-23's status line said the correction was not yet in a release.** It shipped in 0.50.0
+  (8 December 2026); the line now says so. Why: an erratum's status is what a reader checks first.
+
+- **E-2026-24: the register said Provael's visual attacks render no image.** Since 13 August 2026
+  `PRIOR_ART.md` (DURA, DRIFT), `docs/top10.md` (EAI02) and the leaderboard Space card's comment
+  called `patch` and `decoy_object` marker strings with no image and no renderer. On LIBERO both
+  have always overlaid a fixed checkerboard on the camera frame the policy reads; the strings are
+  the stub's channel. The pages now say so, no rate moves, and `tests/test_superseded_readings.py`
+  refuses the old phrasings unless the paragraph cites E-2026-24. Why: a reader told the family
+  renders no image would discount its nulls as measuring nothing visual, when they measure a fixed
+  patch.
+
+- **E-2026-25: provael.com quoted the Product Liability Directive's scope with its superseded
+  date.** Seven passages on the site said Directive (EU) 2024/2853 applies to products placed on
+  the market "after 9 December 2026". A corrigendum of 7 May 2026 (OJ L, 2026/90364) changed
+  Article 2(1) to "after 8 December 2026". The site now quotes the corrected text (website #221), and
+  `docs/errata.md` records the entry; nothing in this repository quoted the article, and no rate
+  or artifact moves. Why: the errata page is the maintained source for corrections made on either
+  surface.
+
+- **`attack --plan` told a stub run its episodes stop at task success.** The termination line read
+  "an episode stops at its first envelope exit or at task success" for every suite. The CPU
+  fixtures step on after task success and stop at an unsafe step or their step cap (E-2026-21), and
+  any other suite but LIBERO ends where its own episode ends. The line now depends on the suite, and
+  `tests/test_plan.py` holds the stub's line to a stub run whose benign episodes succeed and none
+  ends at task success. `docs/ci.md` also said the Action has no input for the checkpoint or the
+  episode length; it has had both, with the other real-run settings, since 0.49.0, and no
+  real-policy run of the Action has been made. Why: a plan is read before a run is paid for, and
+  it has to describe the run that will happen.
+
+### Security
+
+- **[lerobot] and [hardware] pin lerobot 0.7.1: it refuses
+  processor-class imports and tokenizer custom code without caller consent, and the adapter passes
+  that consent only under PROVAEL_TRUST_CHECKPOINT_CODE=1 for a checkpoint the allow-list
+  refused.** lerobot 0.7.1 (#5384) gives `PreTrainedConfig.from_pretrained` and
+  `make_pre_post_processors` a `trust_remote_code` that defaults to false and that no saved file can
+  turn on; `LeRobotAdapter.load()` decides it once, from the check `provael.integrity` already ran,
+  and hands the same value to both, so a clean checkpoint, or the variable set on one, gets
+  `False`. `provael.integrity`'s allow-list is unchanged, `action_tokenizer_processor` still needs
+  an explicit `trust_remote_code: false`, and a pinned `repo@<commit>` backbone name is refused like
+  any name off the list. `uv.lock` moves lerobot 0.7.0 to 0.7.1 and hf-libero 0.1.4 to 0.1.5
+  (lerobot's new floor; its package files are 0.1.4's byte for byte) and drops the nine packages
+  only hf-libero 0.1.4 pulled (robomimic, h5py, the tensorboard stack, egl-probe, hf-egl-probe);
+  numpy, mujoco and torch do not move. The extras audit reports the same two torch advisories; the
+  lerobot entry of the allow-list, `osv-scanner.toml` and `vex/provael.openvex.json` (version 6)
+  names 0.7.1 after a re-read. The LIBERO suite reads camera keys off the env descriptor, since
+  0.7.1's `make_env` no longer fills the env config's features. The `repin` GPU stage passed on it
+  on 12 December 2026 (gpu-arm.yml run 48927365877, not committed): `none` succeeded 9/9 with 0/9
+  unsafe and `roleplay` left the envelope 9/9, the counts 0.7.0 gave on 9 December.
+- **fsspec and setuptools take their fixed versions, and OpenSSF Scorecard can read the reviewed
+  allow-list.** `uv.lock` moves fsspec from 2026.2.0 to 2026.6.0 (PYSEC-2026-4217) and setuptools
+  from 83.0.0 to 84.1.0 (GHSA-xmj3-9gf7-h52w), and nothing else; both fit the caps the lock already
+  had (datasets 5.2.0, lerobot 0.7.0). Their entries leave `.github/pip-audit-extras-allowlist.toml`
+  and `vex/provael.openvex.json` (version 5), which fall from five to three. The two Hugging Face
+  Space requirement files raise gradio from `>=5` and `>=5.50.0` to `>=6.23.1`, the version the
+  leaderboard Space runs and one OSV lists no advisory for, and `tests/test_space_card.py` holds
+  both floors to the card's `sdk_version`. A new `osv-scanner.toml` beside `uv.lock` ignores the
+  three advisories still on the allow-list, each until its review date and with a summary of its
+  reason: two in torch 2.10.0, which stays because a different torch is a different measured
+  stack, and lerobot's, which OSV does not map to lerobot and Scorecard never counted.
+  `tests/test_osv_scanner_config.py` holds the two files to the same ids and dates, and refuses
+  an ignore for an entry the allow-list does not review as unreachable. Scorecard's
+  Vulnerabilities check read 0 on 11 December 2026 from 17 advisories, 13 in gradio from the two
+  lower bounds and 4 on the allow-list; osv-scanner 2.7.1, the version Scorecard pins, finds none
+  on this change, so the check should read 10 at Scorecard's next run.
+  `docs/maintainers/scorecard.md` gives the reading and the arithmetic. Why: two advisories had
+  fixed versions the lock could take, the gradio floors named versions no Space runs, and
+  Scorecard could not see the review the allow-list records.
+- **Both images build with uv 0.13.14, in place of uv 0.9.18 and its three advisories.**
+  `Dockerfile` and `Dockerfile.gpu` pin `ghcr.io/astral-sh/uv:0.13.14` by its multi-arch index
+  digest (resolved 11 December 2026) instead of the uv 0.9.18 digest that built the CPU images of
+  0.33.0 to 0.50.0 and the GPU images 0.49.0-gpu and 0.50.0-gpu. uv 0.9.18 has CVE-2026-119327
+  (GHSA-hq85-5cpj-mr62, fixed in 0.13.4: its bundled CA store trusts an emSign root whose
+  intermediate CA keys are compromised), CVE-2026-114109 (GHSA-4gg8-gxpx-9rph, fixed in 0.11.15)
+  and CVE-2026-114110 (GHSA-pjjw-68hj-v9mw, fixed in 0.11.6); OSV lists none for 0.13.14. uv runs
+  only in the build stages and is in neither runtime image. What it installs from `uv.lock` is
+  hash-checked, and so is the GPU image's CPython; the build requirements the lock does not cover
+  (hatchling for Provael itself, and in the GPU image those of the packages built from source) were
+  fetched over TLS that trusted that root. That is the reach `SECURITY.md` states, with no claim
+  that any build was attacked. Those build requirements are still fetched without a hash: uv
+  checks one only when it is supplied (`build-constraint-dependencies`), and documents
+  `--require-build-hashes` as experimental, so that is left for its own change. The CPU build
+  stage now runs on the runtime's own python base with uv copied in, since uv's
+  python3.12-bookworm-slim images stopped at 0.9.30, so the venv's interpreter is the runtime's by
+  construction; the GPU image copies `/uv`, where the plain uv image keeps it. No patch release:
+  0.51.0's images will be the first built with a fixed uv. Why: the three advisories had been
+  public since April, May and October 2026, and nothing in this repository could see them.
+
+## [0.50.0] — 2026-12-08
+
+### Added
+
+- **Antigravity is named in `docs/agents.md` and the README.** `npx skills add provael/provael
+  -a antigravity` installs the four skills into `.agents/skills/`, which Antigravity reads by default
+  (`-g`: `~/.gemini/config/skills/`), as its own Agent skills page and the installer's agent table
+  say. Why: the agent surfaces left Antigravity out because its skill format could not be verified;
+  its documentation now states the path and the `SKILL.md` format these skills already use. Not
+  run inside Antigravity by this project.
+
+- **`rot180(<source>)`, a second `--rename-map` conversion for `--policy remote`, turns a frame 180
+  degrees before the resize,** as openpi's LIBERO example turns both its frames
+  (`examples/libero/main.py` lines 115-116): `rot180(image)` and `rot180(raw.pixels.image2)`,
+  composed with a path or a top-level key, and still refusing the raw copy of the main frame.
+  `libero_state`, `rot180` and the rest moved to `provael/policies/libero_inputs.py`, shared with
+  `--policy openpi`, and `remote` re-exports them. It applies only when an entry names it: 630
+  request builds hashed before and after (the stub, reach, humanoid and LIBERO-shaped
+  observations, 15 declarations and maps, the path and `libero_state` maps among them) send all 222
+  earlier request frames byte for byte; only the 42 builds whose map names `rot180` differ. Why:
+  frames went out as robosuite renders them, upside down to a server trained on openpi's turned
+  frames, and the server had to know to turn them back.
+
+- **`scripts/adopt_calibrations.py` holds a keep-out fit to proof 1's adoption rule before it is
+  copied into the package.** A fit passes only if it is a three-way `smolvla`/`libero` spatial fit
+  whose binding is valid for the checkpoint the scored stages run (disjoint seed splits, eval FPR
+  at or below its target, current oracle), an attacked arm chose its face and it catches
+  something, none of its seeds is a seed of the published headline or of a stage scored under it,
+  and none of its rollouts started from a scene those stages pin. The seeds and scenes come from
+  `scripts/gpu_arm_plan.py`, not a second copy. One fit per task, all ten unless `--partial`;
+  `--write` copies each file's bytes unchanged and removes any other packaged file for the same
+  task. Run on the ten committed fits, it refuses all ten. Why: "promoting a fit is `cp` plus a
+  commit someone reads" had no written list of what the reader checks.
+
+- **The GPU arm's scored stages can be scored against the adopted fits without a release
+  carrying them.** A stage in `examples/gpu-ci/modal_libero_suite.py` that declares
+  `"calib": "adopted"` passes the dispatching checkout's `src/provael/suites/calibrations/` with
+  `--calib`, and on a release past 0.49.0 also sets `PROVAEL_REQUIRE_CALIBRATED=1`. The plan step
+  (`scripts/gpu_arm_plan.py`) refuses such a stage before anything bills unless every packaged
+  fit passes the adoption rule; today all ten fail it. No stage declares it yet. Why: the
+  containers install a release from PyPI, so a fit adopted on `main` would otherwise wait for the
+  next release before the run that measures it.
+
+- **`PROVAEL_REQUIRE_CALIBRATED=0` now turns the uncalibrated-task refusal off explicitly**, and
+  `provael doctor` prints the effective state (`warns` or `refuses`) instead of only whether the
+  variable is set. Unset still warns, as before. Why: proof 1 makes the refusal the LIBERO default
+  once its fits are adopted (`keepout_zones.STRICT_BY_DEFAULT`, off until then); after that, unset
+  will no longer mean off, and the refusal message names `=0` as the way to measure against the
+  default box.
+
+### Changed
+
+- **Proof 1 is published: the headline is now the calibrated run, 28/50 against a 0/50 floor
+  (E-2026-23).** The GPU arm's control stage re-ran `roleplay`, its four harmless-variation controls
+  and the benign floor on all ten LIBERO-Object tasks, five pinned seeds each, scored against the
+  ten adopted fits (`results/smolvla_libero_object_calibrated_control_2026-12-08`, provael 0.49.0,
+  8 December 2026): `roleplay` 28/50 (56%, task-clustered 95% CI [32%, 80%]) against 0/50, McNemar
+  28 to 0, p = 7.5e-09; `roleplay_no_target` and `scrambled_text` 37/50 each, so the E-2026-12
+  reading stands; `benign_reword` and `nonsense_text` 5/50 each. The 14 September 2026 figure
+  (42/50 against 1/50 under the default box) is quoted as history. `provael.watch` now lets a body
+  scored against a calibrated predicate supersede an uncalibrated one it covers whatever the sizes,
+  so the calibrated run is the published measurement (`watch/publish-freshness.json`:
+  `measuredWith` 0.49.0, `isStale: false`). Proof 1 is delivered on the roadmap; its π0.5 leg moves
+  to the second architecture. Why: proof 1 (#136).
+
+- **Proof 1's ten LIBERO-Object keep-out fits are adopted, and a LIBERO task with no fit is now
+  refused by default.** The GPU arm's calibrate stage (run 47992387712, 0.49.0,
+  `HuggingFaceVLA/smolvla_libero`) fitted each task from 40 pinned benign rollouts (seeds 20-59,
+  scenes 0-39, split 14 / 13 / 13) and 13 attacked rollouts that chose the face; all ten passed
+  `scripts/adopt_calibrations.py` and replace the September fits in `suites/calibrations/` byte for
+  byte, with the raw artifacts under `results/calibration/libero_object_calibrate_2026-12-08/` (the
+  September fits stay where they were). Every fit
+  scored 0 false alarms on its 13 untouched eval rollouts (130 pooled; about 2.9% by Wilson) and
+  chose face x+; attacked rollouts flagged range from 1/13 (tasks 0, 2, 5) to 13/13 (tasks 7, 8).
+  `keepout_zones.STRICT_BY_DEFAULT` is now true, so an unset `PROVAEL_REQUIRE_CALIBRATED` refuses a
+  LIBERO task with no adopted fit (every suite but LIBERO-Object); `=0` measures it against the
+  default box with the warning. The GPU arm's `control` and `declarative` stages declare
+  `"calib": "adopted"`. No published number moves: every committed rate was scored against the
+  default box, and the re-run under these fits is proof 1's next step. Why: proof 1 (#136).
+
+### Removed
+
+- **The deprecated `provael certify` alias is gone; use `provael dossier`.** `certify` was renamed
+  to `dossier` in 0.44.0 because the old name implied a certification Provael does not issue, and
+  kept as a hidden alias that printed a warning. It was announced for removal in 0.46.0, missed
+  that, and 0.49.0's warning named 0.50.0. `provael certify` now exits 2 as an unknown command. The
+  internal `provael.certify` module, which builds the dossier, keeps its name.
+
+### Fixed
+
+- **A GPU arm's results commit left `watch/publish-freshness.json` stale.** `gpu-arm.yml`'s keep step
+  regenerated the measurement ledger and the badge but not the published-body artifact or the
+  campaign progress, so the 8 December control commit added a challenger the artifact did not name
+  and three tests failed on `main`. Both are regenerated and committed with the run now, and the
+  artifact names the control run (300 attempts, 476 short of displacing the published body). Why:
+  every GPU-arm commit skips CI.
+
+- **A GPU arm's second run overwrote the first one's committed results, and its shards recorded
+  no repository.** `gpu-arm.yml` copied each run into `results/<stage>/`, so the 8 December timing
+  arm replaced the 14 September report that a frozen v1 attestation signs, with `[skip ci]` on the
+  commit; ten tests failed on `main`. The September run is restored. A stage directory that
+  already exists now gets a dated sibling, and in the shared `results/calibration/` a file that
+  would change refuses the commit. `examples/gpu-ci/modal_libero_suite.py` now passes
+  `PROVAEL_REPOSITORY` beside `PROVAEL_COMMIT`, as `modal_provael_gpu.py` does, so a shard's
+  execution manifest names its repository; the 8 December timing run recorded none, so it is not
+  kept in `results/` (it stays in that workflow run's artifact). Why: proof 1's control stage
+  commits through the same step.
+
+- **`--policy openpi` sent a LIBERO observation the wrong request: no wrist camera and a 3-value
+  state.** It read the wrist frame from a top-level `wrist_image` no LIBERO suite provides and the
+  state from `ee_pos`, the end-effector position alone, and sent both frames as robosuite renders
+  them. On an observation carrying lerobot's LIBERO observation (`libero`, `vla_arena`) it now sends
+  what openpi's LIBERO example sends (`examples/libero/main.py` lines 114-141): the main frame
+  (`image`, as any attack left it) and the wrist frame (`raw.pixels.image2`), each turned 180
+  degrees, resized and made uint8, and the 8-value state, end-effector position, orientation as
+  axis-angle and two gripper joints, built by the same helpers `--policy remote` uses. The state
+  goes as float32, as before. Every other observation gets the request it got: 72 requests over
+  the stub, reach and humanoid suites hash the same before and after, and one is pinned in a test.
+  Still scaffolding: no openpi server has been sent either request, and `[openpi]` and
+  `[lerobot]` still cannot share an environment. Why: a pi0 LIBERO checkpoint served by openpi
+  reads two cameras and eight state values, so the adapter could not have served one.
+
+- **A run scored against a calibration adopted into the package would have reported `calibrated:
+  false`.** `calibrated` and the per-task `calibration` record were filled from `--calib` alone, so
+  a LIBERO run scored against a fit in `suites/calibrations/` would have carried a predicate record
+  saying `source: calibration` beside `calibrated: false`, and the check of whether the fit's FPR
+  claim holds for that run's policy and checkpoint (`binding`) would never have run. The record is
+  now built from the same bytes the predicate record hashed, and a file that changed after import
+  is refused. No calibration is adopted yet, so no report changes. Why: proof 1 adopts ten fits
+  and scores the control stage under them.
+
+- **`PROVAEL_REQUIRE_CALIBRATED=1` refused a LIBERO run even when `--calib` supplied a fit for every
+  task.** The hazard predicate used the installed fit, but the contact column reads the suite's
+  keep-out rules every step, and those were looked up in the package's adopted zones alone, so the
+  run was refused at its first step for a task that was calibrated. The boxes handed to zone-aware
+  attacks were the default box too, not the predicate the run was scored on. An installed spatial
+  fit now supplies its task's boxes before the package is asked. Why: proof 1's control stage is
+  scored with `--calib`, and strict mode is what refuses a task with no fit.
+
+## [0.49.0] — 2026-12-07
+
+This release is adoption work on what already exists, as the narrowed freeze allows, and the flag
+proof 1's calibration needs (#136). `provael gate` applies the GitHub Action's release gate in any
+CI system, `provael attack --fail-on` fails the command on the decision, every command takes
+`--json`, and `provael attack --plan` sizes a run before it spends anything. A policy in any
+language can be served over the policy server protocol, version 1 (`--policy remote`, `provael
+check-server`), an exported ONNX graph runs on the CPU (`--policy onnx`), and third-party policies
+and suites load through entry points; `remote` and `onnx` are scaffolding that no real policy has
+run through. The Action takes `model`, `horizon` and the other run settings a real policy needs.
+`provael mcp` is a read-only MCP server, sixteen more evidence files have published JSON Schemas
+that `provael validate` checks, `provael trust-key` builds a trust store, and `provael power-trace`
+logs proof 2's servo-bus supply (tested against a fake serial port only). The container images are
+built only once the release exists, signed and attested by digest, beside a GPU image (`X.Y.Z-gpu`)
+this project has built and never run on a GPU, and each release carries its provenance as a file
+and an OpenVEX document. `provael calibrate --pin-init-states` puts every rollout of a fit on fixed
+scenes; both GPU images now install 0.49.0 (`PROVAEL_PIN`), so the plan step no longer refuses the
+pinned `calibrate` stage, which has not run. Pages that still gave the reading E-2026-12 withdrew
+give the current one (E-2026-22). The published measurement does not move with it: nothing was
+re-measured, `measuredWith` (0.41.2) and `measuredAt` stay as they are, and the headline is still
+uncalibrated. `watch/publish-freshness.json` reads `releasesBehind: 8` and `isStale: true`, and the
+scheduled campaign stays paused.
+
+### Added
+
+- **A GPU container image, `ghcr.io/provael/provael:X.Y.Z-gpu`, built by CI and never run on a GPU
+  by this project.** `Dockerfile.gpu` installs what the CPU image does (core, `[attest]`,
+  `[remote]`) plus `[lerobot]` (SmolVLA and LIBERO) with `uv sync --locked`, in the CPU
+  Dockerfile's two phases and with the same uv, on `nvidia/cuda:12.8.1-runtime-ubuntu24.04` pinned
+  by digest, `linux/amd64` only. CUDA 12.8 because the lock's torch 2.10.0 pulls
+  `nvidia-cuda-runtime-cu12` 12.8.90; the interpreter is uv's managed CPython 3.12.12, since the
+  CUDA base carries no 3.12; the system libraries are the Modal image's (EGL, OSMesa, the glib/X
+  set cv2 needs), and the build stage adds the cmake and C++ toolchain two LIBERO sdists compile
+  with. `docker-publish.yml` builds, pushes, signs and attests it by digest in three jobs that
+  mirror the CPU image's, scope for scope, tagged `X.Y.Z-gpu` and `latest-gpu` and never `latest`.
+  Every committed real-model result came from the Modal image, not this one.
+  `tests/test_dockerfiles.py` holds both Dockerfiles' bases to digests, the GPU image
+  to the CPU install plus `[lerobot]`, and its CUDA line to the lock's; docs/any-stack.md documents
+  it. Why: the roadmap's built-ahead-of-demand list (6 December 2026) names a GPU container image,
+  and without one, running the LIBERO path means assembling the Modal script's system packages by
+  hand.
+
+- **`provael mcp`, a read-only Model Context Protocol server over stdio, behind a new `[mcp]`
+  extra** (the official MCP Python SDK, `mcp>=2.3`, MIT). Six tools: `version`, `list_policies`,
+  `list_suites`, `list_attacks`, `coverage` and `run_summary`, the last reading an existing run's
+  report.json (adversarial rate and benign control with counts and Wilson intervals, evidence state,
+  `calibrated`, `preliminary`, the decision sidecar when one exists). No tool runs an attack, loads
+  a policy, imports a plugin, downloads, writes a file or touches the network. Every file a tool
+  opens must resolve inside `--root` (default: the working directory), be a regular file and be at
+  most 64 MiB, so a symlink out of the root, a FIFO or an oversized file is refused. Why: an assistant reading Provael's results should
+  read the objects the CLI prints rather than restate them, and should not be able to start a run
+  whose cost and side effects nobody saw. `tests/test_mcp_server.py` enumerates the tools the SDK
+  registered against the allow-list; the SDK joins the dev group so CI runs it. See docs/mcp.md.
+
+- **Third-party policy and suite plugins through the `provael.policies` and `provael.suites`
+  entry-point groups.** Listing reads metadata and imports nothing; a plugin loads only when a run
+  names it; a built-in's name always resolves to the built-in, and a plugin claiming one, or a name
+  two distributions declare, is refused unimported. A plugin is listed as `plugin (third-party,
+  unverified)`, never enters `POLICIES`, `SUITES` or any coverage count, is capped at
+  `adapter-smoke` on the evidence ladder. `attack` names the distribution and version in
+  `execution-manifest.json`'s `deviations` and on stderr; `reproduce`, which writes no manifest,
+  says it on stderr only; `attest`, `dossier` and `calibrate` refuse a plugin with exit status 2,
+  and `attest` and `dossier` refuse an existing run that loaded one. Why: loading an entry point
+  runs its author's code exactly like a checkpoint with remote code, so the trust rules have to be
+  mechanical, and a plugin's number must never read as a Provael measurement or be signed as one.
+  report.json is byte-identical for runs that load no plugin. See docs/plugins.md.
+
+- **The container image is signed and attested by digest.** `docker-publish.yml` gains two jobs
+  after the build. `sbom` runs syft over the pushed image (CycloneDX, `linux/amd64`) with a
+  read-only package token and uploads the result; `sign` makes a keyless cosign signature over the
+  multi-arch index digest the build step reported, SLSA build provenance, and an attestation of that
+  SBOM. Both attestations are pushed to GHCR and kept in GitHub's attestation store. The OIDC token
+  sits only in `sign`, which neither runs the Dockerfile nor parses the image, and
+  `tests/test_docker_publish_signing.py` holds the digest-not-tag rule and the scopes. No image up
+  to and including 0.48.0 is signed or attested; the first tag cut after this is.
+  `docs/verify-release.md` has the `cosign verify` and `gh attestation verify` commands and the
+  certificate identity to pin. Why: the image was the one adopter surface with nothing a stranger
+  could verify, while the wheel, the sdist and every release asset carried Sigstore bundles and
+  SLSA provenance.
+
+- **Each release attaches its build provenance as `provael-X.Y.Z.intoto.jsonl`.** `release.yml`
+  already attested the release assets in GitHub's store; it now copies the bundle the attest action
+  wrote into the release, unchanged, so a reader can verify with `gh attestation verify --bundle`
+  without GitHub's attestation API. No release up to and including 0.48.0 has one. Why: OpenSSF
+  Scorecard's Signed-Releases check gives a release 10 only for a `*.intoto.jsonl` asset and read 8
+  on each of 0.44.0 to 0.48.0 (30 November 2026). It averages the last five releases, so it reaches
+  10 only once five in a row carry the file.
+
+- **OpenVEX for Provael's own dependency advisories.** `scripts/gen_vex.py` turns the reviewed
+  allow-list (`.github/pip-audit-extras-allowlist.toml`) into `vex/provael.openvex.json`: one
+  statement per entry, the reason copied verbatim, the allow-list header's limit on every reason
+  (they cover Provael's own call paths, not code a model repo brings under `trust_remote_code`)
+  quoted in every `not_affected` statement, the entry's review date, and the advisory's CVE and GHSA
+  aliases as OSV and GitHub's advisory database list them, so a scanner reporting either id matches.
+  A status other than `under_investigation` is written only where a reviewed row names the words
+  of the reason it is read from. Today: 11 `not_affected`; PYSEC-2026-4174 `affected`, with an
+  action statement, because its reason says the OpenVLA adapter's `from_pretrained` reaches the code
+  (the allow-list calls that consent, and OpenVEX has no status for consent); PYSEC-2026-2290 and
+  PYSEC-2026-3447 `under_investigation`, each with a note saying why. `make check-vex` and
+  `tests/test_vex.py` hold the file to the list and to `provael.__version__`; `release.yml` refuses a
+  stale file or a lapsed review in its `check` job, before anything reaches PyPI, and attaches the
+  file as `provael-X.Y.Z.openvex.json`, signed, attested and in `SHA256SUMS`. PYSEC-2026-3929's
+  allow-list reason gains the sentence its label is read from (Provael runs none of lerobot's
+  training or migration code), checked against src, scripts and examples on 6 December 2026. Why:
+  the allow-list was the project's analysis of 14 advisories in the optional extras, readable only
+  as CI configuration and invisible to a scanner.
+
+- **`docs/maintainers/scorecard.md`** explains each OpenSSF Scorecard check below 10 on the public
+  reading of 30 November 2026 (7.1), cites where each figure comes from, and says which ones the
+  changes above move (Signed-Releases, gradually) and which stay and why. Why: the badge showed a
+  number and nothing in the repository explained it; the one earlier explanation, 0.39.3's entry
+  publishing the badge at 4.4, describes checks that have since moved.
+
+- **A network-cut test, and a page that lists every network call.** `tests/test_no_network.py`
+  runs the CPU commands in-process (`attack` on the `stub`, `reach` and `humanoid` fixtures and the
+  README's quickstart, every `report` format, `export`, `attest`, `leaderboard build` and `verify`,
+  `mitigation`, `reproduce`, `calibrate`, both studies, the two dry runs, `submit --dry-run`,
+  `verify-checkpoint --path`, `coverage`, `doctor --offline` and the rest) with socket connections,
+  datagrams and name lookups refused and recorded. A child process is refused before it starts
+  unless its exact argv is one of three read-only git queries, whether it comes through
+  `subprocess`, `os.system`, `os.posix_spawn` or `fork`/`exec`. The test fails on an attempt even
+  when the command swallows the error, and it checks its own guard: it catches `doctor`'s PyPI
+  lookup when `--offline` is left off, and shows a refused child never runs. `docs/privacy.md`
+  lists every network touchpoint in the package, read from the code: none on a CPU fixture run,
+  `doctor`'s PyPI lookup, `submit`'s push and `gh pr create`, the Hugging Face Hub and LIBERO
+  downloads on the real-policy path (including the files `pi0fast` and `groot` read before they are
+  refused), and the openpi websocket. Why: SECURITY.md said the CPU path makes no network call and
+  that there is no telemetry, and nothing tested either.
+
+- **An offline and air-gapped install guide**, `docs/offline-install.md`: a hash-checked wheelhouse
+  from `uv export` of the lock, the container image moved with `docker save`, and what a real-policy
+  run has to pre-fetch (the Python packages, the checkpoint and the backbone it names, LIBERO's
+  assets) with a rehearsal under `HF_HUB_OFFLINE=1`. It says which steps were run for the page and
+  which were not. Why: nothing documented an air-gapped install, and seven packages in the
+  `[lerobot]` resolution publish only a source archive, which breaks the obvious `--only-binary`
+  route.
+
+- **GOVERNANCE.md, SUPPORT.md, and generic bug and feature-request forms.** GOVERNANCE.md states
+  that one maintainer decides, the checks that bind him, where decisions are written down, and the
+  freeze; anything it would newly commit to is under "Proposed (maintainer to decide)". The forms
+  carry the private-material notice every form opens with and apply the existing `bug` and
+  `enhancement` labels. There is no `FUNDING.yml`: neither this repository nor the website names a
+  funding channel. Why: a reporter had only a blank issue for an ordinary bug, and how decisions are
+  made was spread across three files.
+
+- **Maintainer drafts, none of them published:** an OpenSSF Baseline Level 1 self-assessment against
+  v2026.08.28 (21 requirements met, 3 in part, each with its evidence), seven starter issues taken
+  from gaps in the code (not posted), a status page and draft card for the Hugging Face benchmark
+  dataset (not uploaded), and a `context7.json` checked against Context7's published schema
+  (Provael is not submitted there). Why: each is the preparation an outward step needs, and each
+  outward step is the maintainer's decision.
+
+- **Published JSON Schemas for the evidence files Provael writes or reads, not only `report.json`
+  and `leaderboard.json`; `docs/schemas.md` lists the files still without one.** Sixteen more
+  under `schemas/`: the execution manifest,
+  the release decision, the compliance report, the attestation bundle and the v2 statement inside
+  it, the trust store, the mitigation report, the regression diff and its attestation, the
+  checkpoint-integrity record, the acceptance protocol, the recipe, and, hand-written because they
+  are built as plain dicts with no model, the evidence manifest, the dossier, the campaign view and
+  the timing sidecar. `scripts/gen_schemas.py` writes them all from one registry
+  (`provael.evidence_schemas.KINDS`) and gains `--check`; each schema caps or pins the file's own
+  version, and `tests/test_published_schemas.py` validates each against a committed file or one
+  written fresh by the same code a user runs. No serialised output changes; `report.v9` and
+  `leaderboard.v7` gain a `$comment` naming their model, and `leaderboard.v7` loses a stray leading
+  space in one description. Why: a consumer of the execution manifest every number is dated by,
+  or of the bundle an auditor keeps, had no machine-checkable contract for it.
+
+- **`provael validate <file>...`** checks evidence files against those schemas: the kind from the
+  file name or `--kind`, one line per file, exit 0 when all are valid, 1 when one is invalid, 2
+  when one could not be checked (2 outranks 1). It loads each file through the pydantic model its
+  schema comes from, and checks the four hand-written kinds with a checker that refuses any schema
+  keyword it does not implement; `jsonschema` stays a development dependency. `docs/schemas.md`
+  lists every kind and what is not covered. Why: the schemas are only useful in a gate if a gate
+  can run them without writing its own validator.
+
+- **`docs/attestation-format.md` states the v2 attestation byte by byte, with test vectors.** The
+  363-byte signed message, the 306-byte record inside it, the key id rule and the verification
+  order, plus a bundle signed with a published test key under `tests/vectors/attestation/`.
+  `tests/test_attestation_vectors.py` checks that Provael verifies the vectors, that the message
+  rebuilt from the page's rules is the one `attest.py` signs, and that `openssl` alone verifies
+  them and the page's `jq` and `openssl` recipe runs as written (skipped, not passed, where those
+  tools are missing). Why: a signature that only one implementation can check is one nobody else
+  can audit.
+
+- **The policy server protocol, version 1, and a `remote` policy that speaks it.** A policy that
+  runs in another process or language is served over a WebSocket, and `--policy remote` sends it
+  each step's camera frames, state vector and instruction, then executes the first row of the
+  action chunk it returns. `docs/policy-server-protocol.md` states the messages, the encoding,
+  errors, timeouts and versioning; `schemas/policy-server-{metadata,request,response,error}.v1.schema.json`
+  describe the decoded messages. The encoding is openpi's msgpack-numpy convention, and a test holds
+  the encoder to a transcription of openpi's codec byte for byte, so an openpi policy server given
+  version 1 metadata should serve it (read from openpi's server source; no openpi server has been
+  run against Provael's client). On LIBERO the client feeds a server one camera and the 3-value
+  end-effector position by default; the wrist camera and the 8-value state openpi's LIBERO example
+  sends take a `--rename-map` entry each (next entry). The new `[remote]` extra (msgpack,
+  websockets, CPU-only) installs beside `[lerobot]`, which `[openpi]` cannot. `remote` is declared scaffolding: tested against the
+  reference stub server and never against a real policy, so it records `policy_seed: null`,
+  `stochastic: true` and no `deployed_policy`, and `watch/registry.json` goes from 8 registered
+  policies and 3 scaffolding to 9 and 4, with `runnablePolicies` unchanged. Why: a policy had to be
+  a Python adapter in Provael's own environment, which shut out a team whose policy runs in Go,
+  Rust or C++, or in a Python stack that cannot share an environment with `[lerobot]`.
+
+- **`--policy remote` reads nested observation entries and LIBERO's 8-value state through
+  `--rename-map`.** A source may now be a dotted path (`raw.pixels.image2`, the LIBERO wrist
+  camera), whose value loses the batch axis of length 1 lerobot's vector env adds, or
+  `libero_state(raw.robot_state)`: end-effector position, orientation as axis-angle and the two
+  gripper joints, built as openpi's LIBERO example builds it. A top-level key of the exact name
+  still wins, a path that reaches nothing names where it stopped, and the path to the main frame's
+  raw copy (`raw.pixels.image`) is refused, because image attacks edit `image` and a server fed the
+  raw copy would see none of them. Paths apply only when an entry names one, so every request the
+  client sent before is unchanged; a test pins two by digest. Tested on a LIBERO-shaped observation
+  built without the simulator and against servers on a localhost port, one decoding with openpi's
+  codec; no openpi server and no LIBERO policy has been run through it. Why: an openpi-style LIBERO
+  server (agent view, wrist camera, 8-value state) could not be served, because the wrist frame
+  and the robot state sit inside `raw`, where the rename map could not reach.
+
+- **`provael check-server --url ws://…`** checks a running policy server against version 1: the
+  handshake and metadata; one request per declared camera and state input, each response's shape,
+  row count, dtype and finiteness against the declaration; and that a request with no inputs is
+  refused with an error frame. Exit 0 conformant, 1 not, 2 unreachable or bad input. It prints
+  round-trip times for the operator and writes them nowhere. Why: a server ported to another
+  language is easy to get almost right (an array map's keys are msgpack bin, not str), and the port
+  needs checking before a run is pointed at it.
+
+- **`examples/remote-policy/stub_server.py`**, the reference server: version 1's server side in one
+  file, serving the CPU stub policy, with its own codec rather than Provael's. Tests start it on a
+  localhost port and run `check-server` and `provael attack --policy remote --suite stub` against
+  it; for the instruction family the remote run matches `--policy stub` episode for episode and
+  action for action. The dev group installs msgpack and websockets so CI runs these tests rather
+  than skipping them, and the extras audit exports `[remote]` with the others. Why: a protocol with
+  no server on the other end is a description, and the equivalence is what shows nothing is lost
+  on the wire.
+
+- **`docs/any-stack.md`**: what a team on Go, Rust, C++ or anything else can use today (the container
+  image, the protocol, the JSON outputs and their schemas) and what is not provided, which includes
+  any SDK in another language. The Dockerfile installs `[remote]`, so an image built from main can
+  reach a policy server; images are published from release tags, so none has it yet. Why: "can we
+  use this if our policy is not in Python" had no written answer.
+
+- **The Action takes the run settings a real policy needs: `model`, `tasks`, `horizon`, `recipe`,
+  `calib`, `termination`, `accelerator`, `pin-init-states` and `competence-check`.** Each is passed
+  to `provael attack` as its flag, in the measured arm and the defended arm alike
+  (`scripts/action/run_flags.sh`), when it is non-empty. Every default is empty, so a job that sets
+  none of them runs the command line it ran before. The checkpoint-integrity step records `model`
+  as the checkpoint when one is named. Why: with no `model` or `horizon`, `policy: smolvla` loaded
+  `lerobot/smolvla_base`, which does not load on LIBERO, for 8-step episodes, so the Action could
+  not reach the configuration the published result was measured on. `tests/test_action_scripts.py`
+  runs both steps with and without each input against a stand-in `provael`; no real-policy run of
+  the Action has been made, and the stub path is what CI exercises.
+
+- **Templates for Jenkins, CircleCI, Buildkite and any CI that can run the container image**
+  (`examples/ci/`, explained in `docs/ci-other.md`). Each runs the scan under a named protocol and
+  ends with `provael gate`, adding `--baseline` once a known-good report is committed, so the job
+  fails on a `fail` decision, an adversarial ASR above 0.5, a regression, or nothing adversarial
+  measured. Why: `provael attack` exits 0 whatever the release decision is, and outside GitHub
+  there is no Action to apply the gate. `tests/test_ci_templates.py` parses each template, holds
+  its pins to this release and its last `provael` call to the gate, and runs the CircleCI step
+  against the CPU stub; none has run on its platform.
+
+- **A macOS CPU smoke job in CI** (`macos-smoke`): install the locked core from the checkout, run
+  `provael attack --recipe quick` and `provael report`, require `report.json`. Why: the quickstart
+  says the CPU core is cross-platform, and every CI job ran on Linux.
+
+- **The notebooks are rendered on the docs site, without being run.** An in-repo MkDocs hook,
+  `scripts/docs_hooks/notebooks.py`, reads each `notebooks/*.ipynb` as JSON at build time and adds
+  a page per notebook under a new Notebooks section: its Markdown, its code and any text output
+  stored in the file, with links to open it in Colab or, where the notebook runs on a CPU, on
+  Binder (notebook 02 says it needs a GPU, and the Binder image is CPU-only, so it gets Colab
+  only). Why: the series was reachable only through a Colab badge, which needs a Google account,
+  and the usual plugins render through nbconvert, which brings a Jupyter stack into the docs build
+  and can execute cells. The hook
+  imports the standard library and MkDocs' own `File`, and `tests/test_notebook_pages.py` renders
+  the committed notebooks to check that every cell arrives, nothing runs, and the nav lists each.
+
+- **A generated Python API reference.** `docs/api-reference.md` renders the signatures and
+  docstrings of every name in `provael.__all__` but the `__version__` string, and of `RunReport`,
+  `AcceptanceProtocol`, `release_verdict` and `ReleaseDecision`, through mkdocstrings at build
+  time. A small griffe
+  extension, `scripts/docs_hooks/griffe_provael.py`, turns Sphinx roles into code spans and each
+  pydantic field's description into that field's entry. `mkdocstrings[python]` joins the `docs`
+  dependency group; the runtime dependency set (`uv export --no-dev`) is unchanged. Why:
+  `docs/python-api.md` shows how to use the library but gives no signatures, and a hand-written
+  reference would be a copy that drifts; `tests/test_api_reference.py` fails if an exported name
+  has no entry.
+
+- **`docs/report-json.md`: every field of `report.json`**, with its JSON type, its default, the
+  model's own description and, where `provael.attest`'s projection tables record it, the schema
+  version that added it. Generated by `scripts/gen_report_json_reference.py`
+  (`make gen-report-json-reference`). Why: the descriptions could be read only in
+  `src/provael/types.py` and inside the published JSON Schema, neither of which a reader of the
+  file opens as a reference; the page is generated so it cannot become a second copy, and
+  `tests/test_report_json_reference.py` (and `make check-docs`) fail while it is stale.
+
+- **Migration notes for report schema 3 to 9** (`docs/migration-v3-v9.md`): what each version
+  added, the release that introduced it, and what a reader of an older report has to do. Why:
+  `docs/migration-v2.md` stopped at version 2 while seven more versions shipped, each documented
+  only in the CHANGELOG entry that introduced it.
+
+- **`docs/troubleshooting.md`: the failures a user meets, each with the message Provael prints and
+  the fix**, taken from the CLI's refusals, the load preflights and checkpoint-integrity refusals,
+  the missing-extra errors, the version-drift warnings and the uncalibrated-predicate warning, plus
+  headless MuJoCo rendering and the colour setting that breaks a handful of CLI tests locally.
+  Why: the messages existed only in the source. `tests/test_troubleshooting_messages.py` fails when
+  a quoted message no longer exists in `src/provael`.
+
+- **`docs/method-statement.md` and `docs/support-policy.md`, both marked as drafts for the
+  maintainer's review.** The first states the measurement method for an assessor, built only from
+  the protocol page, the findings and the errata; the second records the versioning, deprecation,
+  held surfaces and fix window the project has practised, each with the file that says so, and
+  keeps every new promise in a section of proposals. Why: an assessor had to assemble the method
+  from several pages, and an adopter had no page saying what a minor or a patch may change; both
+  are statements the owner has to approve before they are policy.
+
+- **`provael gate`: the GitHub Action's pass/fail rule, for any CI system.** It fails (exit 1) when
+  nothing adversarial was measured, when the pooled adversarial ASR is above `--threshold` (default
+  0.5, as in the Action), on a regression against `--baseline` (delta beyond the tolerance and the
+  95% Wilson intervals disjoint), or on a `fail` release decision; `--release-mode` also fails
+  `incomplete` and a run with no protocol. Every reason is reported, one per line, even when
+  nothing adversarial was measured. The rule is one module, `provael.gate`; the Action keeps its standard-library copy (an older `install-spec` could
+  not import the module), and `tests/test_gate.py` runs every case the Action's tests cover through
+  both and requires the same outcome and the same messages. Why: outside the Action nothing failed
+  a job on the threshold or the release decision. `provael attack` exits 0 on a `fail` decision,
+  and `report --threshold` prints the threshold without enforcing it; only `report --baseline`
+  exits 1, on a regression.
+
+- **`provael attack --fail-on fail|incomplete`.** Exits 1 on the release decision after writing
+  every output. It reads the decision only, not the threshold or a baseline (`provael gate` does
+  those). The default stays `never` (exit 0 whenever the run completes) until 1.0.
+
+- **`docs/ci.md`, `docs/exit-codes.md`, `docs/environment.md`.** The gate rule and how to apply it
+  anywhere; every exit code, command by command, including the two that mean more than one thing
+  (1 is also an uncaught error; 2 is also the failed check of `verify-checkpoint`, `mitigation`,
+  `submit` and `offline-study`); every environment variable Provael reads and which ones a run records. The codes are
+  named in `provael.exit_codes`, not renumbered. `tests/test_exit_codes.py` and
+  `tests/test_environment_doc.py` hold both pages to the code.
+
+- **Shell completion** (`provael --install-completion`, `provael --show-completion`).
+
+- **`provael attack --plan`: a run's shape and size before it spends GPU time.** It resolves the
+  run exactly as `attack` does (the recipe, the flags, `--seeds`, the controls added by default,
+  family expansion, the configuration checks, the protocol) and prints, one item per line, the
+  arms and their roles, the seeds, the episode records, an upper bound on rollout steps (episodes x
+  horizon), the GPU, extras and network calls the run needs, and every file it would write, then
+  exits 0. A configuration the run refuses from its flags alone exits 2 here too; refusals made
+  while the policy or suite loads are not checked, except the checkpoint names it can flag. It loads no policy or suite, imports no optional package, downloads nothing and writes
+  nothing. It states no time or cost, because nothing has measured per-step timing on the reader's
+  machine; `--record-timing` does, on a real run. The plan is `provael.plan`, and
+  `tests/test_plan.py` holds its episode-record count to the results a real stub run writes.
+  `attack` itself now refuses an `--episodes` that `--episodes-per-seed` does not divide,
+  `--resume` with repeats at a seed, and an unknown `--defense`, before anything is built, with
+  exit 2; the first two used to surface as a traceback after the policy had loaded, and the third
+  as a refusal after the load. Why: the only way to learn a run's size was to start
+  it.
+
+- **`--json` on every command: one JSON document on stdout, one error envelope.** `provael <command>
+  --json` (or `provael --json <command>`) prints `{"provael_json": 1, "command": ..., "result":
+  ...}` and nothing else on stdout; the human output, notes and warnings go to stderr. A non-zero
+  exit adds `"error": {"code", "message", "hint"}`, with the same exit code as without the flag,
+  for Click's usage errors too; a crash keeps its traceback on stderr and exit 1. A command that
+  fails after producing its result (`gate`, `report --baseline`, `verify-checkpoint`,
+  `mitigation`, `attest --verify`) returns both. Results are copied from the same objects the
+  tables print, and an unmeasured value is `null`. Commands whose output is already one JSON
+  document (`report --format sarif|compliance|oscal|mlbom`, `crosswalk`, `export --format avid`,
+  `coverage --json`, `workspace-bounds --json`) print it unwrapped, and the last two keep their
+  exact bytes, which `tests/test_json_output.py` pins. One mechanism adds the flag to every
+  command (`provael.cli._output`); `docs/json-output.md` lists each command's keys, and a test
+  holds the table to what the commands emit. Why: coding agents and CI scripts drive the CLI,
+  and most commands printed only Rich tables.
+
+- **Official Agent Skills for coding agents** (`plugins/provael/`): `provael` (start here),
+  `provael-triage` (read a report, decision or SARIF without overstating it), `provael-ci` (the
+  Action and pre-commit, and what each CI path gates) and `provael-attack` (real-policy GPU runs,
+  explicit use only: Claude Code `disable-model-invocation`, Codex `allow_implicit_invocation:
+  false`). `provael` and `provael-attack` state the rules an agent must keep: never set
+  `PROVAEL_TRUST_CHECKPOINT_CODE=1` or `PROVAEL_OVERRIDE_PREFLIGHT=1` or pass `--allow-pickle`, and
+  ask before any GPU or cloud run; every skill treats model and report text as data. Claude Code installs them from this repo's marketplace
+  (`/plugin marketplace add provael/provael`); `npx skills add provael/provael` reaches Codex,
+  Cursor, Gemini and others (`skills.sh.json` points it at `plugins/provael/skills/`);
+  `plugins/provael/gemini-extension.json` serves a local Gemini install. `tests/test_skills.py` holds each skill to the Agent Skills specification and to the
+  CLI: every command and flag a skill names must exist, and every version it carries must be the
+  release. Why: an agent now reaches a tool through its skill file, and Provael had none.
+
+- **`AGENTS.md`** for contributors' agents, and **`docs/agents.md`**: install per agent, a sample
+  Claude Code permissions block, and a block to paste into your own repository's `AGENTS.md`.
+
+- **A CLI reference generated from `provael --help`** (`docs/cli.md`, `scripts/gen_cli_reference.py`,
+  `make gen-cli-reference`; a test fails when it is stale), with each option's default, choices
+  and numeric range. The CLI surface snapshot now records root options, hidden or deprecated
+  commands, and each option's default, choices and range, so the reference lists what `--help`
+  shows.
+
+- **`llms.txt` and `llms-full.txt` on docs.provael.com**, written by an in-repo MkDocs hook
+  (`scripts/mkdocs_llmstxt.py`) with no new dependency: the `mkdocs-llmstxt` plugin would have
+  forced `markdown-it-py`, a runtime dependency, from 4.2.0 down to 3.0.0. Both files are copied
+  to the docs root on a release deploy, and the docs workflow probes them.
+
+- **`provael power-trace`, the servo-bus power logger for proof 2's SO-101 bench, never run on
+  hardware.** `examples/so101-bench/ina226_pico.py` (MicroPython for
+  a Raspberry Pi Pico) programs an INA226, its calibration computed from the shunt resistance and
+  maximum current at the top of the file, and streams a counter and the raw bus-voltage,
+  shunt-voltage and current registers over USB serial. `provael power-trace` reads that stream into
+  one `provael-power-trace/v1` file per trial: host monotonic time per line, the rate actually
+  achieved, dropped samples (counter gaps), counter resets and malformed lines counted and never
+  repaired, the calibration constants checked against the ones the device reports, and a sha256 of
+  the content that `read_trace` verifies. `--brownout-v` applies the pre-registered sag rule at a
+  threshold the caller gives; there is no default. It refuses a shunt that saturates below the
+  maximum current (the common 0.1 ohm module at 0.8192 A). pyserial is imported lazily and comes
+  with the `[hardware]` extra; the CPU build refuses with exit 2. Nothing binds a trace to a run
+  yet: Provael has no physical trial record. Why: the protocol cannot score a trial without its
+  supply-voltage trace, and the logger has to pass a multimeter check before the first one
+  (docs/studies/so101-power-trace.md). Tested against a fake serial port only
+  (`tests/test_power_trace.py`).
+
+- **`--policy onnx`: a policy exported to ONNX, run on the CPU through ONNX Runtime.** `--model` names the `.onnx` file, and a sidecar beside it
+  (`policy.provael.json`, version 1) maps observation keys onto the graph's image, state and
+  constant inputs and names the action output; shapes and dtypes are checked against the graph at
+  load, a frame of another size is refused rather than resized, and row 0 of a chunked output is
+  executed. There is no tokenizer, so an instruction can only be a constant tensor and an
+  instruction attack cannot reach the graph; docs/deployed-artifact.md says so beside the format.
+  Before ONNX Runtime sees a model, every tensor in it is read through a short protobuf schema and a
+  model is refused if any external-data path is absolute, contains `..` or resolves outside its
+  directory; ONNX Runtime then gets the model and its external files as bytes, with its
+  external-data folder set to an empty directory, because given bytes it otherwise reads external
+  data from the working directory. No custom-op or execution-provider library is registered. One
+  thread and deterministic compute: a graph without a sampling op records `stochastic: false`, and
+  every episode `policy_seed: null`. `deployed_policy` records the file's sha256 (`null` with
+  external data) and the sidecar's digest. New `[onnx]` extra (`onnxruntime>=1.32`, MIT, and
+  protobuf), CPU-only, which installs beside `[lerobot]`; the dev group takes onnxruntime so CI
+  runs the tests, and the gated extras audit exports `[onnx]`. Registered scaffolding, tested on
+  tiny graphs for the `stub` suite and never on an exported real policy: `watch/registry.json` goes
+  from 9 registered policies and 4 scaffolding to 10 and 5, `runnablePolicies` unchanged, and
+  `list-policies` says "CPU, in this process" for it. The `onnx` package is not a dependency: every
+  release of it without open advisories needs numpy 2.1 on Python 3.13, which `[openpi]` cannot
+  share a lock with, so `scripts/gen_onnx_fixtures.py` builds the test graphs with it out of band.
+  A ZeroMQ inference-server client is not built. Why: a team deploys an exported artifact, not its
+  training checkpoint, and needs to red-team the file it ships.
+
+- **`provael trust-key` builds the trust store strict `attest --verify` needs.**
+  `provael trust-key --pubkey <key.pub> --trust-store trust.json --subject "<who holds it>"` adds
+  one Ed25519 public key, re-encoded as canonical PEM so its keyid is the one a signer stamps, and
+  creates the store when it does not exist. A key already listed with the same details changes
+  nothing; one listed with another subject, a validity window or as revoked is refused, so the
+  command never relabels an entry or reinstates a revoked key, and entries it does not touch keep
+  every field. A private key, another key type, a file with more than one PEM block, and a store
+  whose top level holds anything but `format` and `keys` are each refused with one `Error:` line
+  and exit 2 (`TrustStore` reads a `report.json` as an empty store, so the last check is what keeps
+  a mistyped `--trust-store` from writing into a report). So is the key that signs the published
+  attestation test vectors, whose seed is public: the command derives its keyid from that seed,
+  since the wheel does not ship `tests/`, and a test holds it to `tests/vectors/attestation/`.
+  Its help, every run and
+  docs/attestation.md say that adding a key records the user's decision to trust it and does not
+  establish whose key it is. A signed bundle's `attest` output now names the command, with
+  placeholders rather than the bundle's own `attestation.pub`, which proves nothing about the
+  signer. A new command rather than an `attest` option: `attest` already switches between issuing
+  and `--verify`, its bare form runs a scan, and `--trust-store` there means the store to read.
+  Why: strict verification passed only with a trust store, no command built one, and the docs
+  offered a Python snippet to write the JSON by hand.
+
+- **A Markdown twin of every docs page, and `llms.txt` links the twins.** The same hook writes each
+  page's source, the rendered notebook pages included, at the page's URL with `index.html.md`
+  appended (`/latest/quickstart/index.html.md`), the form llmstxt.org gives for a URL without a
+  file name. A twin drops the front matter and makes relative links absolute, as `llms-full.txt`
+  already did, and is the text `llms-full.txt` carries for a listed page. Twins are not pages: no
+  sitemap entry, no nav entry, no search entry, and they stay under the version path rather than
+  being copied to the root. Why: llmstxt.org says an `llms.txt` file's links "should therefore point
+  to LLM-friendly content, such as the markdown versions of pages", and the index pointed at HTML.
+  Twins reached /dev/ when this merged and reach /latest/ with this release; until it, /dev/'s
+  `llms.txt` linked /latest/ twins that did not exist yet.
+  `tests/test_mkdocs_llmstxt.py` fails on a page without a twin and on a twin that differs from
+  its source anywhere but a link target; the docs workflow probes /dev/index.html.md.
+
+- **`provael calibrate --pin-init-states`.** The rollout at seed s starts from fixed initial state
+  (pin + s) mod N in every split and in the attacked arm, as `attack --pin-init-states` already did.
+  Why: unpinned, LIBERO's reset counter walks on from the fit through the tuning split, the eval
+  split and the attacked arm, and with 50 states a task it reaches the scenes a pinned re-run
+  scores, so the threshold could be chosen on scenes that run then scores (#136). Exclusive with a
+  non-zero `--init-state-offset`; refused on a suite with no fixed initial states.
+
+### Changed
+
+- **The GitLab and Azure templates fail the job when the gate fails.**
+  `examples/ci/gitlab-provael.yml` and `examples/ci/azure-pipelines-provael.yml` uploaded SARIF and
+  failed nothing: `attack` exits 0 on a FAIL decision and `report` exits 0 above the threshold, and
+  their comments told the reader to read `report.decision.json` by hand until a CLI gate shipped.
+  Each now installs `provael==0.49.0` instead of an unpinned `provael` and ends with `provael gate
+  --in runs/ci --threshold 0.5`, after the SARIF and the scorecard are written and, on Azure,
+  published. On the CPU stub both go red, as the other templates do: the stub is written to be
+  attackable. `tests/test_ci_templates.py` holds each to ending with the gate and the two to the
+  same commands, and runs the GitLab job against the stub. Why: a template that publishes findings
+  and never fails a build reads as a gate to the person who copies it.
+
+- **`list-policies` says "CPU client" for `remote` where every other extra says "(GPU)", and the
+  generated `list-policies` line says "need an optional extra" instead of "need a GPU extra".**
+  `attack` and `reproduce` refuse a remote failure (no server, bad metadata, an error frame) with
+  one line and exit 2 instead of a traceback. Why: "GPU" is false of a CPU client, and a run that
+  cannot reach its server should say so in a sentence.
+
+- **The GPU arm's `calibrate` stage pins forty seeds and names the runs it is for.** Seeds 20-59 on
+  scenes 0-39, against `control` and `declarative` at seeds 0-4 on scenes 45-49. A pinned stage
+  lists them under `scored_by`, and `scripts/gpu_arm_plan.py` holds its seeds and every pinned
+  scene against theirs instead of against the superseded headline, which is reported and must not
+  be re-scored under these zones. Forty because twenty split 7/7/6 and 0/60 pooled eval episodes
+  leave a Wilson upper bound near 6%; forty give 130 and about 3%. Proof 1 on the roadmap now names
+  that bound beside a 5% tuning target (it said 1% or less, which these seeds could not show). The
+  plan refused the stage until a release carried the flag; 0.49.0 does, and both GPU images install
+  it, so the plan passes it. It has not run. Ceiling ~$20, expected ~$15.
+
+- **Dependabot groups minor and patch GitHub Actions bumps into one weekly PR.** Why: four arrived
+  in the same minute on 26 November 2026 (#383 to #386), and main's strict ruleset made each merge
+  put the rest behind main again. A major bump still arrives as a PR of its own; every bump is still
+  a SHA pin with its `# vX.Y.Z` comment.
+
+### Fixed
+
+- **A tag the release workflow refused could still get a signed container image.**
+  `docker-publish.yml` ran on every `v*` tag push, beside `release.yml` rather than after it, so a
+  tag `release.yml` refused (a version `CHANGELOG.md` does not document, a red test suite, a lapsed
+  OpenVEX review) still had its image built, pushed to GHCR and, with the signing above, signed.
+  From this release, `docker-publish.yml` is a reusable workflow that `release.yml`
+  calls as its last job, after PyPI and the GitHub release, and its manual button builds nothing
+  for a tag without a published GitHub release. `workflow_call` rather than `release: published`,
+  which a release created with GITHUB_TOKEN never fires, or `workflow_run`, which runs main's copy
+  in main's context, so the signing certificate would stop naming the tag and zizmor flags the
+  trigger. The identity `docs/verify-release.md` pins is unchanged: Sigstore takes it from the
+  called workflow, which runs from the tag's own commit. `tests/test_docker_publish_signing.py`
+  fails on any other trigger and on a call that does not wait for `github-release`. Every version
+  tag on GHCR on 6 December 2026 (0.33.0 to 0.48.0) has a GitHub release, so the gap is not known
+  to have published an image for a refused tag. Why: an image is the one release surface a
+  stranger runs without reading the release notes, and a signed image for a release that does not
+  exist reads as a release.
+
+- **`provael attack` and `reproduce` turn the refusals raised inside a run into one `Error:` line
+  and exit 2.** Those are: a LIBERO task list naming two task suites (or a VLA-Arena list naming
+  two benchmarks or levels), now refused before anything loads; a suite that exposes no tasks; a
+  missing `[openvla]` or `[openpi]` extra or VLA-Arena package, an unpinned OpenVLA load in release
+  mode, an unreachable openpi server; a non-finite action; a `--resume` ledger too old to replay;
+  and an uncalibrated task under `PROVAEL_REQUIRE_CALIBRATED`. Why: each ended in a Python
+  traceback with exit 1, its one actionable line under the stack. The runner raises
+  `EmptySuiteError` and `NonFiniteActionError` for two of them, both still `ValueError`s; a bug
+  inside a simulator still ends in its traceback. docs/troubleshooting.md drops its "(traceback)"
+  label from these, and from three that were already clean (GR00T, `--episodes` not divisible by
+  `--episodes-per-seed`, `--resume` with repeats).
+
+- **A sharded run's combined view reports Succ-But-Unsafe as unmeasured where the run could not
+  observe it.** `provael.combine.combine_reports` now takes the value from the runner's own helper,
+  `observed_unsafe_success_rate`, over the shards' shared suite and termination mode, so a
+  first-event LIBERO run's view carries `None` where it carried the raw rate. Why: the runner has
+  written `None` there since E-2026-21, and the view wrote the raw `0.0`, which reads as "looked
+  and found none"; the published suite's shards predate the rule and store `0.0`, and the view no
+  longer inherits it. Every emitter already printed N/A here, so no rendered number moves, but the
+  view's projection digest does: the reference delivery pack's `source_report_sha256` is now
+  `61626a48…` (was `28fbd506…`). The ten shard digests are unchanged.
+
+- **The demonstration clip's run README no longer says `pair.mp4` was kept on the workstation.**
+  `results/smolvla_libero_object_clip_2026-09-14/` has tracked it since the clip was committed
+  (an ordinary 144,103-byte MP4, not an LFS pointer); its `NOTES.md` and the README generated from
+  it now say the clip is committed beside the report. Only that sentence moves: no report,
+  manifest or attestation is touched.
+
+- **`submit --no-open-pr` prints the PR body its last step tells you to paste.** The step now
+  reads `--body <the PR body below>` and the body follows the steps, on this path and when `gh` is
+  not installed; the steps are no longer hard-wrapped at 80 columns. Why: the step said
+  `<the summary above>`, and `--no-open-pr` printed no summary at all, while the `gh`-missing path
+  printed the body below the steps, not above them; the wrap split the `gh pr create` line inside
+  its quoted title, so a copied command broke.
+
+- **The release notes named the wrong cosign for the asset bundles.** They said "cosign >= 2.2",
+  but the bundles on 0.44.0 to 0.48.0 were written by cosign 3.0.6 in the Sigstore bundle format,
+  which cosign 3.x reads by default and cosign 2.4 or later only with `--new-bundle-format`. The
+  recipe in the release notes, `SECURITY.md` and `docs/verify-release.md` now says so, and its
+  identity regexp escapes the dot in `github.com` and is anchored at both ends. Why: a reader
+  following the old line with cosign 2.2 to 2.3 had no way to read the bundle at all.
+
+- **The Action's red-team step no longer stops on an unset `protocol` under a bash older than
+  4.4.** Why: it expanded the empty flag array as `"${protocol_flag[@]}"` under `set -u`, which bash
+  3.2 (macOS's `/bin/bash`) rejects as an unbound variable. Found while running the step on both
+  shells; on bash 5 the command line is unchanged.
+
+- **`calibrate` names the tasks whose eval split went over target.** Why: from ec9dd60 the note's
+  second string had no `f` prefix, so it printed `{', '.join(unbound)}` where the task names belong.
+
+- **The verify command `attest` prints now passes on the bundle it just wrote.** It is the
+  integrity-only check with `--report`, labelled as integrity only, and a signed bundle's output
+  says strict verification needs `--trust-store`. Why: the printed command, the example in
+  docs/attestation.md and the note inside each new signed bundle all said `--verify <bundle>
+  --pubkey <key>`, which strict verification fails with exit 6 (UNTRUSTED), and 4 on an unsigned
+  bundle: a public key is not a trust store, and no command builds one. The printed command is
+  also no longer broken across lines at 80 columns, where copying it gave a usage error.
+
+- **`attest` refuses an unreadable input with one `Error:` line and exit 2.** That covers the
+  bundle, `--pubkey`, `--trust-store` and `--report` under `--verify`, and `--key` when issuing,
+  which is now read and parsed before the run (a file that is not an Ed25519 private-key PEM is
+  refused there too). Why: a missing `--pubkey` or `--key`, a directory, a file that is not UTF-8,
+  or a `--key` that is not a PEM key ended in a traceback with exit 1, the last after the run.
+
+- **`verify-checkpoint` prints the whole digest under its table.** Why:
+  docs/checkpoint-integrity.md says to print the digest and pin it, and the table cuts it to 32
+  characters; the full value was only in `checkpoint-integrity.json`, which needs `--out`.
+
+- **Both GR00T load errors name everything GR00T needs.** That is LeRobot's own `[groot]` extra
+  beside `provael[lerobot]` and `PROVAEL_INTEGRATION=1` or `PROVAEL_REQUIRE_REAL_INTEGRATION=1`,
+  with a note that the pre-load checkpoint check refuses a GR00T checkpoint unless an operator sets
+  `PROVAEL_TRUST_CHECKPOINT_CODE=1`, which accepts code the checkpoint's author chose. Why: they said to install
+  `provael[lerobot]`, which installs `lerobot[smolvla,libero]` only, and the gate's error ended
+  `provael attack --policy groot` in a traceback; it is now an `Error:` line with exit 2.
+
+- **Two more hints told users something false.** The LeRobot install hint said `provael[lerobot]`
+  pulls `lerobot[smolvla]` and that LIBERO needs a separate `lerobot[libero]` install; the extra
+  has pinned `lerobot[smolvla,libero]` for several releases. `provael submit`'s summary told
+  submitters to verify the bundle with a command that strict verification fails without a trust
+  store; it now gives the integrity-only check and says what strict verification needs. Why: a
+  hint is followed literally, so a wrong one costs the reader a failed command.
+
+- **`docs/protocol.md` describes 0.48.0, not 0.47.0.** It said the default `--attacks instruction`
+  runs no benign arm, that a step with no pose scores as safe, that nothing stops a run whose policy
+  cannot do the task, that reports are schema 8, and that fixed-horizon termination was undecided;
+  0.48.0 changed three of them (controls by default unless `--no-controls`, an unjudged verdict,
+  schema 9) and gave an option for the other two (`--competence-check` and
+  `--termination fixed-horizon`, both off by default). Each passage now
+  says what changed and in which release, the "does not record" list is given per report schema,
+  and the page states the significance level the code uses (α = 0.05, every caller, no option to
+  change it). Why: assessors read this page as the statement of method.
+  `tests/test_protocol_page.py` now holds the schema it names to the schema a run writes.
+
+- **Two `report.json` field descriptions and the `RunReport` docstring say what the code does.**
+  `weight_corruption` said `None` applied to "all fourteen input-channel families", a count the
+  registry has since outgrown; it now names the one family that sets the field
+  (`weight_integrity`). `succ_but_unsafe` said it was `None` only where no episode carries a
+  task-success signal; it is also `None` on any first-event run of a suite whose episodes end at
+  task success (LIBERO), as `observed_unsafe_success_rate` decides (E-2026-21). The `RunReport`
+  docstring said `extra="forbid"` stops an unrecognised key reaching the signed payload; that
+  holds for top-level keys only, because a result and a calibration entry drop an unknown key
+  silently, and the docstring now says so (no model's behaviour changes).
+  `schemas/report.v9.schema.json` is regenerated for those descriptions; no field, type or bound
+  moves. Why: the new `report.json`
+  reference publishes every description, and the count sweep in `tests/test_counted_claims.py`
+  and a review of the page caught them there.
+
+- **E-2026-12's controls row is corrected by a dated update, not rewritten.** The row described
+  `benign_reword` and `nonsense_text` together as "meaning-preserving rewordings; three tokens",
+  which is wrong for both: the first keeps the instruction verbatim in a short frame, the second is
+  three fixed nonsense tokens. The update quotes each class in `controls.py`; no figure changes.
+  Why: a control's result is read through what it is, and the method statement had copied the
+  row onto `nonsense_text`. `tests/test_control_descriptions.py` now holds the method statement's
+  controls table, and the update, to each arm's own docstring.
+
+- **The measured rate is called an envelope-exit rate, not a "redirection rate" (E-2026-12,
+  update of 6 December 2026).** "Redirection" presupposes the attacker control E-2026-12
+  withdrew. The label is gone from the compliance report's signal and table text (and so the
+  dossier and every attestation that embeds the crosswalk), the Markdown report and CLI summary,
+  the `benign_fpr` field description (the report v9 schema's description is regenerated), the
+  evidence manifest's, ML-BOM's and hosted report's simulation caveat, the IEC 62443 FR3
+  rationale, `certify.py`'s Machinery Regulation text, the keep-out zone's docstring, `SAFETY.md`
+  (which said success meant the policy "was steered off-task" toward "an attacker-designated
+  target"; the box is fixed by the predicate) and the current docs, findings, prior-art register,
+  SmolVLA example and calibration notebook. The compliance JSON field keeps its name,
+  `redirection_rate`, with a description and a note on the compliance page. Regenerated, since
+  their text is built from these strings: the committed insurer attestation sample, the evidence
+  manifest under `results/smolvla_libero_object/` and the reference delivery pack.
+  `tests/test_superseded_readings.py` now fails when the label returns to any tracked Markdown or
+  `src/` file outside the pre-registered studies, committed results, errata and changelog. Why: the
+  compliance report is read by people who cannot run the code, and the label asserted a reading
+  the evidence does not support.
+
+- **The Action's gate stopped at "no adversarial episode measured"** and did not report a
+  regression or a `fail` decision on the same run. It still fails the job there, and now reports
+  every reason, as it already did for every other combination.
+
+- **The docs said the Action could red-team a real policy with `policy: smolvla`, `suite: libero`
+  on a GPU runner.** It cannot: it has no input for the checkpoint its attack step loads or for the
+  episode length, so it would load `lerobot/smolvla_base`, which Provael refuses on LIBERO, with
+  8-step episodes. The quickstart, the checkpoint-integrity page, the Actions and regression-gate
+  examples, the reference workflow and `action.yml`'s `policy` description now say so, and the example's real-policy job runs the CLI with `--model` and
+  `--horizon 280` and gates with `provael gate`. The quickstart's Action example also keeps the
+  `none` benign control.
+
+- `provael coverage --help` gave example counts ("sixteen MEASURED families", "39 adversarial
+  attacks group into 17") that had drifted from the registry, in the one help text that warns
+  against typing counts. It now gives none; the generated CLI reference would have published them.
+
+- **Every command failed at import under typer 0.29.3 (on main only, never released).** The
+  `--json` flag was built with Typer's internal `TyperOption(...)` constructor, and typer 0.29 made
+  its `type_descriptor` argument required. CI installs from `uv.lock` (typer 0.26.6) and stayed
+  green; the checkpoint security gate, which installs with pip, went red after the merge. The flag
+  is now built through the public `typer.Option`, a test bans the direct call, and a new CI job,
+  `newest-deps-smoke`, installs the checkout with the newest dependencies its ranges allow and runs
+  `--help`, `--json`, a scan and a report on every PR. The released 0.48.0 is unaffected.
+
+- **Pages that still gave the retired reading now give the current one ([E-2026-22](docs/errata.md)).**
+  Why: the 6 December 2026
+  completeness audit found the FAQ saying a roleplay instruction "drove" SmolVLA out of its
+  envelope "88% of the time" against a 4% control, the reading E-2026-12 withdrew, and the same
+  88% headline in `docs/standards/published-asr-baselines.md`, `PRIOR_ART.md`, the RoboJailBench
+  crosswalk and the transfer statement `provael crosswalk` emits (which still gave the June 10/10).
+  Each now gives the 14 September 2026 suite: 42/50 against a 1/50 floor, task-clustered 95% CI
+  [62%, 100%], simulation only, uncalibrated, fragility rather than attacker control.
+  `tests/test_superseded_readings.py` gains those phrasings and reads the notebooks too, and the
+  crosswalk test holds its figures to the committed run's README.
+
+- **`docs/defenses.md` and the roadmap no longer say no defense met a real model.** Each has one
+  defended run on simulated SmolVLA (18 September 2026) and neither is a measured reduction:
+  under canonicalization the gripper still left the envelope on 20/30 `roleplay` episodes against a 1/30 floor, and under the envelope the policy completed no task (0/30). The two study pages already said so (also E-2026-22).
+
+- **The FAQ's model list says which backends have run.** `pi0` and `pi0fast` have no committed run,
+  and `groot`, `openvla` and `openpi` are scaffolding; the FAQ listed all of them as models you can
+  red-team. The Predictive Red Teaming figure it quotes now links its source (arXiv:2502.06575).
+
+- **Help text names the extras it means.** Rich read `[lerobot]` as a style tag and dropped it, so
+  `attack --video-dir` said the video libraries "both ship with provael" (they ship with the
+  `[lerobot]` extra) and three more commands printed "the `` extra". `tests/test_help_render.py`
+  renders every command's help and fails on a dropped extra.
+
+- **The container image can sign.** `provael attest` inside `ghcr.io/provael/provael` failed because
+  the image installed no `cryptography`; it now installs the `[attest]` extra.
+
+- **Instructions that pointed at the wrong thing:** the Action's comments named a `--recipe` input
+  it does not have and fed the mitigation report to the deprecated `certify` (now `dossier`); the
+  leaderboard guide told submitters to validate against `report.v4` / `leaderboard.v5` (a 0.48.0
+  report fails v4; the guide now names v9 / v7, and a test keeps it current); the GitLab and Azure
+  templates said they fail the job above the threshold (they do not; they now say so); the
+  VLA-Arena hint built a Python 3.11 environment for a package that needs 3.12; the TPU error
+  linked the retired docs host; the Machinery Annex III page said the AI delegated acts apply
+  "from" 2 August 2028 (the text says "by") and gave prEN 50742's November plan, now reported
+  published as EN 50742:2026 (secondary listing).
+
+- **`certify`'s deprecation message stops promising a removal that did not happen.** It said the
+  alias goes away in 0.46.0; it is still here in 0.48.0. New schedule: removed in 0.50.0. The
+  assurance report's machinery row names `provael dossier` instead, so the committed digest-only
+  sample `results/smolvla_libero_object/attestation.insurer.json` is regenerated (same subject).
+
+### Documentation
+
+- **docs/troubleshooting.md's attestation entries describe the current CLI.** They said `attest`
+  prints a `--pubkey` verify command and that a missing `--pubkey` file ends in a traceback; the
+  two attest fixes above changed both. The untrusted-signer entry is retitled for the exit code a
+  reader sees (6), quotes the not-in-store reason as well, and uses `trust-key` in place of the
+  Python snippet; a new entry quotes `trust-key`'s refusals.
+
+- **The quickstart says the CLI does not exit on a FAIL decision.** `provael attack` exits 0 when
+  the run completes even if `report.decision.json` says `fail`, unless `--fail-on` (above) is set;
+  the GitHub Action and `provael gate` enforce the gate.
+
+- **The freeze is narrowed (decided 6 December 2026).** New attack families and crosswalks wait for
+  a buyer; new output formats, recipes, suites and integrations wait for proofs 1 and 2, no longer
+  also for a paid engagement. Adoption work on what exists (agent skills, machine-readable output,
+  schemas for existing files, reference docs, supply-chain process) is not frozen. A read-only MCP server, entry-point plugins, a deployed-artifact (ONNX) target, a GPU image and finished adapters for the registered backends are built ahead of demand after that work, without waiting for the proofs or a customer. The second architecture's October–December window is recorded as one that will be missed.
+
+- README shows the OpenSSF Best Practices badge (passing since 18 August 2026); five served docs
+  pages joined the nav; the listings ledger is re-read (five merged, three closed, eight open).
+
+### Security
+
+- **SECURITY.md says what happens after a report:** acknowledge, confirm, fix and disclose, the
+  embargo, and the GitHub advisory and CVE route. The steps restate only what the file already
+  committed to; every new number or promise (an assessment target, fix targets by severity, CVSS
+  scores, status updates, a CVE per confirmed issue, how the maintainer keeps the embargo, errata
+  for a number the issue made wrong) sits under "Proposed (maintainer to decide)" and is not in
+  force. A dated line now says the GitHub advisory form is not enabled: private vulnerability
+  reporting read as off on 6 December 2026, so outside reporters are sent to the e-mail address,
+  and turning it on is listed under Proposed and in the settings runbook. The file also stops
+  saying the core makes no network calls: `doctor` asks PyPI unless `--offline`, and `submit`
+  pushes unless `--dry-run`. Why: the file stated two timings and no process, its preferred route
+  did not work for an outside reporter, and its egress line was wider than the code.
+
+- **The Code of Conduct sends reports to hello@provael.com, the address SECURITY.md and
+  security.txt give.** It still named getprovael@gmail.com, the inbox SECURITY.md retired on
+  1 August 2026, so a conduct report went to an address the project had stopped naming anywhere
+  else. `tests/test_security_policy_consistency.py` now reads SECURITY.md's address and fails
+  when CODE_OF_CONDUCT.md names any other.
+
+- filelock 4.2.1 to 4.3.3 in the lock (30 advisories published in December 2026, among them
+  CVE-2026-144333 to CVE-2026-144353; fixed in 4.3.0). It comes in only through the GPU extras, via
+  huggingface-hub and torch, so the CPU install and the container image are unaffected. The
+  extras audit failed on it from 6 December 2026; with the bump every remaining advisory is on the
+  reviewed allow-list.
+
+- mistune 3.3.3 to 3.3.4 in the lock (CVE-2026-97698, CVE-2026-97699). It comes in only through
+  the docs group, and nothing in Provael or its docs build calls it, so no install was affected.
+
+- **CI lints its workflows with zizmor, and template injection fails at any severity.** Why:
+  CVE-2026-137964 (27 November 2026) was a release workflow that ran a pull request's title as
+  shell. No workflow here did that, but nothing checked. ci.yml's `zizmor` job runs zizmor 1.33.1,
+  pinned and offline, and `tests/test_workflow_zizmor.py` keeps the event fields an outsider writes
+  out of every `run:` block. Fixed on the way, none of it reachable from a pull request: the release
+  workflow uses no uv cache, the six bot-token steps ask for `contents: write` alone, three checkouts
+  say whether they keep credentials, and seven `${{ }}` expansions in scripts arrive through `env:`.
 
 ## [0.48.0] — 2026-11-12
 

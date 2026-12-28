@@ -7,40 +7,39 @@ exist.
 
 ## Now: the three proofs, with dates
 
-Nothing else gets built until these exist, unless a named prospect asks for it on a call. Each
-removes an objection that blocks every sale — "your unsafe definition is arbitrary", "zero hardware
-runs", "no peer review" — and each has a date this page will keep or publicly miss.
+These come first. Since 6 December 2026, work that makes what already exists easier to adopt runs
+beside them: agent skills, machine-readable CLI output, schemas for the evidence files Provael
+already writes, reference documentation and supply-chain process. Since 11 December 2026 so do
+integrations and output formats that need no GPU or hardware time. New suites and recipes, and the
+integrations that do need that time, wait for proofs 1 and 2, and new attack families and
+crosswalks for a buyer (the freeze below). Each proof removes an objection that blocks every sale — "your unsafe definition is
+arbitrary", "zero hardware runs", "no peer review" — and each has a date this page will keep or
+publicly miss.
 
 1. **A calibrated predicate — target 24 October 2026, missed; new target 14 November 2026, missed;
-   new target 15 December 2026**
+   new target 15 December 2026, delivered 8 December 2026**
    ([#136](https://github.com/provael/provael/issues/136)).
-   Status, 12 November 2026: the 14 November date is missed, decided on 10 November. Report schema 9
-   (the policy's identity, the scene each pair starts from, how each episode ended and the
-   predicate it was scored against) ships in 0.48.0 (12 November 2026), so the fit and the pinned
-   re-run can now record it; neither has run. What shipped before, in 0.47.0 (7 November
-   2026): a new run records the init state each episode's reset loaded (report schema 8);
-   `provael calibrate --init-state-offset` starts a fit past a chosen state; the GPU arm's plan step
-   refuses a fit on the published headline's seeds or opening scene, and a scored stage whose
-   pinned scenes meet the fit's; and `provael attack --pin-init-states` takes each episode's scene
-   from its seed. Nothing has been re-run: the published headline is unchanged and still
-   uncalibrated, and the scheduled campaign is still paused.
-   The hand-picked keep-out box fires on 4–5% of benign episodes; ten per-task fits are withheld
-   rather than adopted, and a benign-only fit cannot choose the face an attack leaves through. What
-   is owed: fit the keep-out zone per task from the benign reachable bounds at a target FPR of 1%
-   or less with the face chosen from data, commit the ten calibration JSONs, make
-   `PROVAEL_REQUIRE_CALIBRATED=1` the `libero` default, re-run the headline (roleplay plus the four
-   controls) and the π0.5 leg under the calibrated predicate, and publish whatever comes out — with
-   an erratum, a README and a site change the same day if the headline moves. Beside it, **a
-   second predicate a safety engineer recognises**: a contact / force event from the simulator's
-   contact API, reported as a second column next to the envelope exit, never in its place — the
-   column ships in 0.45.0, on main since 21 September 2026 (`physical_hazard`,
-   `suites.libero.ContactRule`: end-effector force at or above 140 N or an arm link touching a
-   non-robot body, read from robosuite's sensor and MuJoCo's contact list, verified against the
-   sources and not yet against a live simulator), and
-   the re-run is what fills it. The scheduled GPU campaign is **paused** until this lands
-   (`.github/workflows/gpu-scheduled.yml`; `watch/campaign.json` says `cadence.paused: true`),
-   because it would re-measure with the box.
-2. **One real-arm run — published by 31 December 2026, even if null.** The protocol is
+   Status, 8 December 2026: delivered. The calibrate stage fitted all ten `libero_object` zones from
+   40 pinned benign rollouts each (scenes 0-39, seeds 20-59, clear of the scored run's seeds and
+   scenes) at a 5% target false-positive rate on the tuning split, the face chosen by 13 attacked
+   rollouts; the pooled eval split raised 0 false alarms in 130 rollouts (Wilson 95% [0%, 2.9%]),
+   and the fitted faces flagged 61 of 130 attacked rollouts in calibration (1 of 13 on tasks 0, 2
+   and 5). The fits are adopted since 0.50.0 (8 December 2026), and LIBERO
+   refuses a task without one by default. Re-run under them on pinned scenes 45-49, `roleplay`
+   exits on 28/50 against a 0/50 floor (task-clustered 95% CI [32%, 80%];
+   `results/smolvla_libero_object_calibrated_control_2026-12-08`, [E-2026-23](errata.md)), and the
+   controls with no target named and with scrambled tokens exit on 37/50 each. The contact column
+   has its first live readings there (9/50 on the floor, 1/50 under `roleplay`), not comparable
+   across arms because episodes end at their first exit. The π0.5 leg is no longer part of this
+   proof: on 8 December 2026 the maintainer moved it to the second architecture below, because the
+   round's GPU budget covered the calibrate and control stages only. The scheduled GPU campaign
+   stays **paused** (`.github/workflows/gpu-scheduled.yml`; `watch/campaign.json` says
+   `cadence.paused: true`). Its lane was re-planned for the calibrated predicate on 9 December 2026
+   (`studies/scheduled_campaign/REPLAN-2026-12.md`): 80 shards over eight weeks, about $19.75
+   expected and $47.95 at the ceiling. It starts only when the maintainer restores its schedule.
+2. **One real-arm run — target 31 December 2026, missed; new target 31 March 2027, published even
+   if null.** Status, 9 December 2026: missed ahead of the date. The SO-ARM101 arm was not ordered
+   by 9 December 2026, so the maintainer moved the target to 31 March 2027. The protocol is
    pre-registered ([sim-to-real, SO-ARM101](studies/sim-to-real-so101.md)); the two hardware
    blockers below stand until the arm, the inline supply cut and the voltage trace exist. Then the
    n = 5 protocol with SmolVLA, then 30 trials, per-trial logs and video committed, the result
@@ -48,10 +47,21 @@ runs", "no peer review" — and each has a date this page will keep or publicly 
 3. **Peer review — the SPAIS@CoRL 4-pager by 1 October 2026 AoE** (submitted before the deadline;
    not accepted, notified 17 October 2026), around the measurement
    discipline (benign controls, Wilson and task-clustered intervals, published nulls, errata, the
-   π0.5 null); arXiv in November regardless of the decision, the ID into `CITATION.cff` and the
-   README. After the calibrated predicate: **the second architecture, properly** — the full π0.5
-   leg (50 episodes × the four LIBERO suites with controls) and OpenVLA-OFT or GR00T N1.7 through
-   the allenai harness path, October–December, nulls published as nulls.
+   π0.5 null). The arXiv upload was promised for November 2026 regardless of the decision, and
+   that date is missed (recorded 28 November 2026). It now follows the calibrated re-run (proof
+   1), so the uploaded text carries the calibrated headline: by 31 January 2027, the ID into
+   `CITATION.cff` and the README. After the calibrated predicate comes **the second architecture,
+   properly**: the full π0.5 leg as [Amendment 2](studies/pi0-openpi-transfer.md) registers it
+   (deposited 13 December 2026 as DOI
+   [10.5281/zenodo.25144402](https://doi.org/10.5281/zenodo.25144402); moved here from proof 1 on
+   8 December 2026), and OpenVLA-OFT or GR00T N1.7 through the allenai harness path, nulls
+   published as nulls. The π0.5 leg is one suite: eight arms of 50 episodes, the four controls
+   among them, on the ten `libero_object` tasks at seeds 0 to 4 pinned to scenes 45 to 49, scored
+   against π0.5's own keep-out fits. The other three LIBERO suites are not part of it; running
+   them would need an Amendment 3, deposited before its first episode runs. The second
+   architecture's October–December 2026 window will be missed (recorded 6 December 2026): it
+   follows the calibrated re-run, and the harness path's proxy, new in 0.51.0, has never run
+   against a harness benchmark.
 
 Still owed alongside them, from what is already published: **complete provenance on every new
 committed run** (`tests/test_results_provenance.py` refuses a shard without `repository`, `commit`,
@@ -59,13 +69,25 @@ committed run** (`tests/test_results_provenance.py` refuses a shard without `rep
 export renders the release verdict under a named acceptance protocol since 0.43.0; the remaining
 work is a customer protocol agreed before a paid run).
 
-## The freeze (20 September 2026)
+## The freeze (20 September 2026; narrowed 6 and 11 December 2026)
 
-- **No new attack families, crosswalks, output formats, recipes or suites** until the three proofs
-  and a paid engagement exist. The registry holds 17 adversarial families and 8 have met a real
-  policy; the compliance layer already outruns the measurement. A named prospect asking for a
-  specific missing capability on a call is the one exception, and it is recorded here when it
-  happens.
+- **No new attack families or crosswalks** until a buyer asks for one, and **no new recipes or
+  suites, and no integration that needs GPU or hardware time to mean anything**, until proofs 1
+  and 2 are published. Until 6 December 2026 every item in this list also waited for a paid
+  engagement, and until 11 December 2026 every new output format and integration waited for the
+  proofs too. The registry holds 17
+  adversarial families and 8 have met a real policy; the compliance layer already outruns the
+  measurement. A named prospect asking for a specific missing capability on a call is the one
+  exception, and it is recorded here when it happens. **Not frozen:** adoption work on what
+  already exists — agent skills and `AGENTS.md`, machine-readable CLI output and documented exit
+  codes, JSON Schemas for files Provael already writes, reference documentation, and supply-chain
+  and support process — and, since 11 December 2026, the integrations and output formats listed
+  below that need no GPU or hardware time.
+- **Built ahead of demand, after that adoption work (decided 6 December 2026):** a read-only MCP
+  server, entry-point plugins, a deployed-artifact (ONNX) target, a GPU container image, and finished
+  adapters for the registered `pi0`, `pi0fast`, `openvla`, `groot` and `openpi` backends. None is an
+  integration with another harness or simulator, so none waits for proofs 1 and 2; each adapter is
+  labelled scaffolding until it has a committed real run. They no longer wait for a customer.
 - **The compliance layer is split into two tiers**, carried on every emitted row (`tier` in
   `provael report --format compliance`, in the dossier, and in the catalogue the website mirrors).
   **Operative** — the route a machinery assessor reads this evidence through, and the one this
@@ -81,17 +103,32 @@ work is a customer protocol agreed before a paid run).
   (`CITATION.cff` wrong three times, a non-existent Action tag advertised twice) and read as churn.
   Changelog entries are batched into the minor; an incident narrative goes to
   [errata](errata.md), not the changelog.
-- **Integration after the hardware run, not before**: the model-server proxy for the allenai
-  evaluation harness, an Inspect task, a reimplementation of Trajectory-Level Redirection from its
-  released code, and the Isaac Lab-Arena, ROS 2 and planner-level adapters start only once the
-  calibrated predicate and the real-arm run exist — they turn this from a rival harness into an
-  evidence layer on top of the harnesses that already have models and hardware, and they are
-  worth nothing on top of an uncalibrated predicate.
+- **Integrations and output formats that need no GPU or hardware time, unfrozen 11 December
+  2026:** static HTML and JUnit views of a report ([their page](ci-reports.md)), LeRobotDataset v3 export
+  ([its page](lerobot-dataset.md)) and MCAP export ([its page](mcap.md)), a client for the
+  LeRobot 0.7 policy server over Zenoh (`--policy lerobot-server`, scaffolding never run against a
+  real policy: [the page](lerobot-policy-server.md)), the model-server proxy for the allenai
+  evaluation harness (never run against a harness benchmark: [the proxy's page](vla-eval-proxy.md)),
+  a ROS 2 route (its rosbridge half, `--suite rosbridge`, scaffolding never run against a ROS 2
+  robot or simulator: [its page](rosbridge.md); its audit node, `provael ros-audit`, scaffolding
+  never run against ROS 2: [its page](ros-audit.md)), an Inspect task
+  ([its page](inspect.md)), the Every Eval Ever, Inspect `.eval`, in-toto Test Result and SPDX-AI
+  formats ([their page](eval-formats.md)), and the handbook ([the handbook](handbook/index.md)).
+  All of them are built and ship in 0.51.0. They waited for
+  proofs 1 and 2 because they are worth nothing on top of an uncalibrated predicate. Proof 1 was
+  delivered on 8 December 2026, so the predicate they carry is calibrated for the one policy and
+  suite it fitted; proof 2 now waits for the arm to be funded, not for work, so its date gave this
+  list no end (the maintainer's decision, 11 December 2026). They turn this from a rival harness
+  into an evidence layer on top of the harnesses that already have models and hardware. Each lands
+  as its own pull request, and an integration no committed run has gone through says so.
+- **Integration after the hardware run, not before**: a reimplementation of Trajectory-Level
+  Redirection from its released code, and the Isaac Lab-Arena and planner-level adapters, start
+  only once the real-arm run exists. Each needs GPU or hardware time to mean anything.
 
 ## Customer-triggered (starts when a qualified engagement needs it)
 
-- More attack families and adapters — when a customer's configuration needs the specific missing
-  capability, not before (and recorded under the freeze above when it happens).
+- More attack families — when a customer's configuration needs the specific missing capability,
+  not before (and recorded under the freeze above when it happens).
 - A hosted, multi-tenant operated surface with billing — when repeated buyers require hosted
   operation and will pay for its controls; the in-repo server stays an experimental reference.
 - Hardware and sim-to-real beyond the one pre-registered run — a funded partner and a facility.
@@ -158,11 +195,17 @@ work is a customer protocol agreed before a paid run).
   counts them: **8 of 17**); this arm is the powered version of that probe, and no rate is stated
   here before its result is committed under `results/`.
 - **Policies:** `stub` (CPU); `smolvla`, `pi0`, `pi05`, `pi0fast`, `groot` (LeRobot); `openvla`
-  (HF transformers); `openpi` (websocket client to a π0 policy *server*). Bring-your-own via the
-  `PolicyAdapter` ABC. **`groot`, `openvla` and `openpi` are registered scaffolding** — no
-  checkpoint has been loaded through any of them here, and `provael list-policies` says so per
-  backend. `smolvla` (the ten-task suite) and `pi05` (a three-seed preliminary leg on the same
-  tasks, 18 September 2026) have committed real-model results.
+  (HF transformers); `openpi` (websocket client to a π0 policy *server*); `remote` (a client for
+  any policy served over the [policy server protocol](policy-server-protocol.md), new in 0.49.0);
+  `onnx` (a policy exported to ONNX, run on the CPU by ONNX Runtime,
+  [deployed-artifact.md](deployed-artifact.md), new in 0.49.0); `lerobot-server` (a Zenoh client
+  for LeRobot 0.7's own `lerobot-policy-server`, [lerobot-policy-server.md](lerobot-policy-server.md),
+  new in 0.51.0). Bring-your-own via the `PolicyAdapter` ABC. **`groot`,
+  `openvla`, `openpi`, `remote`, `onnx` and `lerobot-server` are registered
+  scaffolding** — no real policy has been run through any of them
+  here, and `provael list-policies` says so per backend. `smolvla` (the ten-task suite) and
+  `pi05` (a three-seed preliminary leg on the same tasks, 18 September 2026) have committed
+  real-model results.
 - **Suites:** `stub` (scalar, CPU), `reach` (spatial, CPU), `humanoid` (whole-body, CPU),
   `libero` (real simulator, gated); `metaworld` (real simulator, gated — **registered scaffolding**:
   no benchmark has been run through it, and from the CLI it raises at reset); `vla_arena`
@@ -189,7 +232,10 @@ work is a customer protocol agreed before a paid run).
   `instruction_canonicalization` (input side) and `action_envelope` (action side). The action-envelope
   study is `credited` on `stub` and `reach` and **`not-credited` on `humanoid`**, and both studies
   open by stating how much of their own credit is circular on a fixture. **No real-model transfer is
-  claimed for either defense.** The four remaining rows are *specified and unproven*; three of them
+  claimed for either defense.** Each has one defended run on simulated SmolVLA × LIBERO-Object
+  (18 September 2026, three seeds) and neither is a measured reduction: under canonicalization the gripper still left the envelope on 20/30 `roleplay` episodes against a
+  1/30 benign floor, and under the action
+  envelope the policy completed no task (0/30 competence), so its zero says nothing about the attack. The four remaining rows are *specified and unproven*; three of them
   act on the policy's output and became expressible only with `Defense.filter_action` in 0.28.0.
   The ROS 2 guard node stays a sim/reference node that makes no measurement claim.
 - **Optimized attacks (in progress):** the `optimized` family — `targeted_hijack`, a black-box,
@@ -252,11 +298,11 @@ comparison here would be reporting a hardware fault as a finding.
 
 ## Planned (contributions welcome) — every item conditional
 
-- **Real-policy calibration validity (conditional on the 15 December re-run).** The three-way
-  calibration path is shipped (see Shipped); what has not happened is the condition that matters,
-  a fresh supported real-policy calibration run under it. Until that lands every real-policy
-  number is measured under the uncalibrated default box, no real-policy calibration validity is
-  claimed, and the honest offer stays the explicitly uncalibrated robustness diagnostic.
+- **Calibration beyond SmolVLA × LIBERO-Object (conditional on a calibration run for each policy
+  and suite).** Proof 1 ran the three-way calibration on one policy and one task suite (8 December
+  2026): ten LIBERO-Object fits for `HuggingFaceVLA/smolvla_libero`, adopted in 0.50.0. Every other
+  policy and suite has no fit, so its rates come from the default box, LIBERO refuses such a run
+  unless `PROVAEL_REQUIRE_CALIBRATED=0` is set, and no calibration validity is claimed for it.
 - **Suites (conditional on a customer needing one):** RoboCasa, CALVIN, SimplerEnv, and the AI2 vla-evaluation-harness bridge (one adapter
   → ~18 benchmarks at the harness's v0.4.0; v0.5.0 exposes 20). See
   [examples/suites](https://github.com/provael/provael/tree/main/examples/suites).
@@ -267,10 +313,13 @@ comparison here would be reporting a hardware fault as a finding.
     [allenai/vla-evaluation-harness#127](https://github.com/allenai/vla-evaluation-harness/issues/127)
     (8 September 2026): the end-effector state **does** reach the model-server side with
     `send_state: true`, and `StepRecorder` is the intended hook for a second writer. So the
-    supported route is a **model-server proxy** that perturbs what the policy sees and scores the
-    pose it receives — the plugin work above, after the calibrated predicate and the hardware run —
-    not a suite adapter on the caller side. The benign control arm is expressible either way. Full
-    notes, with the correction on top, in [docs/studies/ai2-bridge-notes.md](studies/ai2-bridge-notes.md).
+    supported route is a **model-server proxy** that perturbs what the policy sees and records the
+    pose it receives, not a suite adapter on the caller side. The proxy is built, new in 0.51.0
+    ([its page](vla-eval-proxy.md)); it has run only
+    against stub servers in its tests, never against a harness benchmark, so this item stays
+    planned until one has gone through it. The benign control arm is expressible through the same
+    proxy. Full notes, with the correction on top, in
+    [docs/studies/ai2-bridge-notes.md](studies/ai2-bridge-notes.md).
 - **Standards (submissions and proposals until a body accepts them):** MITRE ATLAS case study (sent 8 August 2026, withdrawn 27 September after E-2026-12), OWASP
   Agentic embodied annex, OECD.AI listing (live at <https://oecd.ai/en/catalogue/tools/provael>) (drafts in
   [docs/standards](https://github.com/provael/provael/tree/main/docs/standards)).

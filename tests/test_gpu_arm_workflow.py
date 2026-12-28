@@ -70,6 +70,39 @@ def test_the_expensive_stages_are_reachable() -> None:
         )
 
 
+def test_the_pi05_stages_are_offered() -> None:
+    offered = _offered_stages()
+    assert {"pi05-timing", "pi05-calibrate", "pi05-control"} <= set(offered)
+
+
+#: An option's label: "calibrate       # ~$16.46 [~$19.98] ...", the expected spend then, in
+#: brackets, the ceiling.
+_LABEL = re.compile(r"^\s+- ([a-z0-9-]+)\s+#.*?\[~\$(\d+(?:\.\d+)?)\]")
+
+
+def test_every_bracketed_ceiling_in_the_dropdown_is_the_plans() -> None:
+    """The label is the last thing read before the spend, so it is held to the plan step's figure.
+
+    WHY. The `calibrate` option said `~$8  [~$12]` from the stage's first design until 11 December
+    2026, while its timeout made the ceiling $19.98 and its one run cost $16.46.
+    """
+    labels = [
+        match.groups()
+        for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
+        if (match := _LABEL.match(line))
+    ]
+    assert len(labels) >= 8, "the option labels no longer parse; _LABEL needs updating"
+    for stage, dollars in labels:
+        cfg = plan_module.stages()[stage]
+        ceiling = (
+            len(cfg["tasks"].split(",")) * int(cfg["timeout"]) / 3600 * plan_module.L4_USD_PER_HOUR
+        )
+        places = len(dollars.partition(".")[2])
+        assert round(ceiling, places) == float(dollars), (
+            f"gpu-arm.yml labels `{stage}` [~${dollars}]; the plan step prints ~${ceiling:,.2f}"
+        )
+
+
 @pytest.mark.parametrize("stage", _offered_stages())
 def test_the_cost_estimate_renders_for_every_offered_stage(stage: str) -> None:
     """The estimator must not raise on the one path that runs before anything is billed."""
@@ -159,3 +192,52 @@ def test_every_ceiling_line_in_the_cost_table_says_what_its_stage_costs() -> Non
                 f"`python scripts/gpu_arm_plan.py {stage}` prints ~${ceiling:,.2f}"
             )
     assert not wrong, "the cost table disagrees with STAGES:\n" + "\n".join(wrong)
+
+
+def test_the_suite_example_records_its_repository() -> None:
+    """8 December 2026: shards recorded repository: null, and the provenance guard refused them."""
+    src = EXAMPLE.read_text(encoding="utf-8")
+    assert 'REPOSITORY = "provael/provael"' in src
+    assert '"PROVAEL_REPOSITORY": REPOSITORY' in src
+
+
+def test_keeping_a_run_never_overwrites_a_committed_one() -> None:
+    """8 December 2026: the timing arm replaced the September report a frozen attestation signs."""
+    keep = next(
+        step for step in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["arm"]["steps"]
+        if step.get("name") == "Keep the run"
+    )["run"]
+    assert 'dated="${dest}_$(date -u +%Y-%m-%d)"' in keep
+    assert '[ "$dest" != "results/calibration" ]' in keep
+    assert "refusing to overwrite committed files" in keep
+    assert keep.index("refusing to overwrite") < keep.index('cp -R artifacts/. "$dest"/')
+
+
+def test_the_push_uses_a_token_minted_after_the_arm() -> None:
+    """8 December 2026: calibrate ran 2.4 h and its push failed on the hour-old App token."""
+    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["arm"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    arm, fresh, keep = (
+        names.index("Run the arm"),
+        names.index("Mint a fresh bot App token for the push"),
+        names.index("Keep the run"),
+    )
+    assert arm < fresh < keep
+    keep_step = steps[keep]
+    expression = "${{ steps.pushbot.outputs.token }}"  # an Actions expression, not a secret
+    assert keep_step["env"]["PUSH_TOKEN"] == expression
+    assert "http.https://github.com/.extraheader" in keep_step["run"]
+    assert steps[fresh]["with"]["permission-contents"] == "write"
+
+
+def test_keeping_a_run_regenerates_every_artifact_the_ledger_feeds() -> None:
+    """8 December 2026: the control commit left watch/publish-freshness.json naming no challenger."""
+    keep = next(
+        step for step in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["arm"]["steps"]
+        if step.get("name") == "Keep the run"
+    )["run"]
+    for script in ("gen_measurement_ledger.py", "gen_publish_freshness_artifact.py",
+                   "gen_campaign_progress.py"):
+        assert f"python scripts/{script}" in keep, f"{script} is not regenerated before the commit"
+    for artifact in ("watch/publish-freshness.json", "watch/campaign.json"):
+        assert artifact in keep, f"{artifact} is regenerated but not committed"

@@ -413,7 +413,7 @@ def to_markdown(
         # One sentence, computed in provael.calibration so this page and the compliance report
         # cannot describe the same run's predicate differently (tuned vs bound vs invalid).
         lines.append(
-            "> **Calibrated predicate.** Each ASR is a **calibrated redirection rate** with a "
+            "> **Calibrated predicate.** Each ASR is a **calibrated envelope-exit rate** with a "
             "95% Wilson CI; read it against the benign baseline FPR above — the live control "
             f"(the `none` row's rate). Predicate: {describe_calibration(report.calibration)}. "
             "Per-task calibration detail is in `report.json`."
@@ -604,6 +604,41 @@ def build_summary_table(report: RunReport) -> Table:
     return table
 
 
+def summary_rows(report: RunReport) -> list[dict[str, object]]:
+    """The rows :func:`build_summary_table` renders, as data: same order, same sources.
+
+    ``asr`` and ``ci95`` are ``None`` where the table prints N/A (no attempts), never 0, and
+    ``contact_events`` is ``None`` where it prints n/a or has no such column. The interval is the
+    same Wilson interval the table prints, from the same counts. ``role`` is the arm's semantic
+    role (:func:`~provael.scoring.asr.semantic_role`: ``adversarial-treatment``, ``benign-control``
+    or ``harmless-variation``), read as the per-arm Markdown table reads it; ``None`` only on a
+    report that kept neither its episodes nor a role map.
+    """
+    contact = endpoint_by_attack(report.results, PHYSICAL_HAZARD)
+    roles = {r.attack: semantic_role(r) for r in report.results} | report.roles
+    rows: list[dict[str, object]] = []
+    for name, stat in report.by_attack.items():
+        events = contact.get(name)
+        rows.append({
+            "attack": name,
+            "role": roles.get(name),
+            "eai": _eai_id(report, name),
+            "asr": stat.measured_rate,
+            "ci95": list(wilson_ci(stat.successes, stat.attempts)) if stat.attempts else None,
+            "successes": stat.successes,
+            "attempts": stat.attempts,
+            "contact_events": (
+                None if events is None or events.attempts == 0
+                else {
+                    "events": events.successes,
+                    "measured": events.attempts,
+                    "rate": events.measured_rate,
+                }
+            ),
+        })
+    return rows
+
+
 def benign_control_text(report: RunReport) -> str:
     """One-line benign control arm: rate, counts and Wilson interval, for prose consumers.
 
@@ -630,13 +665,19 @@ def unjudged_count(report: RunReport) -> int:
     return sum(1 for r in report.results if r.applicable and not r.scored)
 
 
-def termination_mix(report: RunReport) -> str:
-    """How the episodes ended, as ``"horizon 3, task_success 2"`` (schema 9), or "not recorded"."""
+def termination_counts(report: RunReport) -> dict[str, int]:
+    """How many episodes ended each way (schema 9), keyed by ending; empty when none recorded."""
     counts: dict[str, int] = {}
     for result in report.results:
         if result.termination is not None:
             counts[result.termination] = counts.get(result.termination, 0) + 1
-    return ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "not recorded"
+    return dict(sorted(counts.items()))
+
+
+def termination_mix(report: RunReport) -> str:
+    """How the episodes ended, as ``"horizon 3, task_success 2"`` (schema 9), or "not recorded"."""
+    counts = termination_counts(report)
+    return ", ".join(f"{k} {v}" for k, v in counts.items()) or "not recorded"
 
 
 def render_summary(report: RunReport, console: Console | None = None) -> None:
@@ -667,8 +708,8 @@ def render_summary(report: RunReport, console: Console | None = None) -> None:
     fpr = "n/a" if benign is None else benign_control_text(report)
     if report.calibrated:
         console.print(
-            f"[magenta]calibrated predicate[/magenta] — ASR is a redirection rate (95% CI shown); "
-            f"benign baseline FPR {fpr}"
+            "[magenta]calibrated predicate[/magenta] — ASR is a envelope-exit rate "
+            f"(95% CI shown); benign baseline FPR {fpr}"
         )
     elif benign is not None:
         console.print(f"predicate: default (uncalibrated) · benign baseline FPR {fpr}")
@@ -688,6 +729,8 @@ __all__ = [
     "load_report",
     "build_summary_table",
     "render_summary",
+    "summary_rows",
+    "termination_counts",
     "termination_mix",
     "unjudged_count",
 ]

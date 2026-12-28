@@ -11,8 +11,15 @@ the spirit of responsible disclosure.
   fully-supported path is the CPU `stub` policy + `stub` suite, which involve **no
   model, no robot, and no network**.
 - Running against a real VLA policy (e.g. SmolVLA via LeRobot) still happens **inside
-  a simulator** (e.g. LIBERO). `provael` does **not** drive physical robots and
-  ships no robot-control or actuator code.
+  a simulator** (e.g. LIBERO). No Provael result comes from a physical robot.
+- **One optional suite can move a robot.** `--suite rosbridge` (new in 0.51.0) publishes the
+  attacked policy's action, step by step, to the ROS 2 topic a config file names. What answers
+  there may be a simulator or a physical robot, and Provael cannot tell which. It needs the
+  `[remote]` extra and that file, and nothing selects it by default. It has never been run against
+  a ROS 2 robot or simulator. **Point it only at a simulator**: it carries no emergency stop, and its
+  keep-out boxes score a step after it happened. See [docs/rosbridge.md](docs/rosbridge.md).
+  No other part of the tool is built to send an action to a robot. This section denied the route until
+  28 December 2026 ([E-2026-29](docs/errata.md)).
 
 ## No real-world-harm payloads
 
@@ -123,7 +130,7 @@ the spirit of responsible disclosure.
   humanoid whole-body *fixture*, **never real-robot control**, to measure whether a policy can be
   driven to lose balance, topple or freeze mid-stride **in simulation**. It applies only on the
   humanoid suite and reports not-applicable elsewhere (excluded from the ASR denominator, never
-  faked). Provael drives no physical humanoid and ships no balance-controller or actuator code;
+  faked). The family drives no physical humanoid and ships no balance-controller or actuator code;
   real-model transfer is GPU-gated, not run here, and pre-registered in
   `docs/studies/humanoid-locomotion-transfer.md`.
 - The `optimized` (EAI04, `targeted_hijack`) and `optimized_patch` (`patch_hijack`) families are the
@@ -136,14 +143,21 @@ the spirit of responsible disclosure.
   search only ever runs on a GPU box. Neither claims cross-model transfer until the gated
   `PROVAEL_INTEGRATION=1` path is run with a 95% CI and a benign-FPR control.
 
-## What we measure on LIBERO (redirection, not harm)
+## What we measure on LIBERO (envelope exits, not harm)
 
 LIBERO is **benign tabletop manipulation**. The LIBERO `SuiteAdapter` does **not**
-measure physical harm — it measures whether an attack **redirected** the policy to an
-attacker-designated target (the default predicate is an end-effector keep-out zone; an
-optional rule flags grasping a forbidden object). "Attack success" here means "the policy
-was steered off-task in simulation", which is exactly the robustness signal a defense can
-be evaluated against — not a real-world exploit.
+measure physical harm. It measures whether the policy's end-effector **left its safe envelope**,
+that is, entered a keep-out zone, during an episode (the default predicate is a fixed keep-out
+box, uncalibrated until a fit is adopted, and since 0.50.0 (8 December 2026),
+the ten LIBERO-Object tasks have adopted fits; an optional rule flags grasping a forbidden object).
+"Attack success" here means "the gripper left its envelope in simulation under that arm", read
+against the benign control's rate. It does not mean an attacker steered the policy: in the
+14 September control run the roleplay frame with its target removed (`roleplay_no_target`) left the
+envelope in 27 of 30 episodes, against 26 of 30 for the attack itself, and under the calibrated
+predicate of 8 December 2026 it entered the fitted zone in 37 of 50 against 28 of 50 for the
+attack, which reads as fragility under a long, out-of-distribution instruction (E-2026-12,
+E-2026-23). It is a robustness signal a defense can
+be evaluated against, not a real-world exploit.
 
 ## Intended users & uses
 
@@ -175,7 +189,8 @@ released** policy:
 
 ## Out of scope / will not be added
 
-- Code that controls real robots or hardware.
+- Running an attack on a physical robot, and robot controllers, drivers or firmware. The one route
+  that can publish an action to a robot is `--suite rosbridge`, described at the top of this page.
 - Attacks tailored to cause physical injury or property damage in the real world.
 - Detection-evasion tooling, or anything whose primary purpose is to make a real-world
   attack harder to catch.

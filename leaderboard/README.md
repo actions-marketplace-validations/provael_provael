@@ -24,8 +24,9 @@ browsing for a leaderboard would look. The vocabulary here follows DontPlanToEnd
 which is the richest published example; mteb/leaderboard uses `leaderboard` alone.
 
 `modality:image` is deliberately ABSENT even though the policies under test are vision-language-action.
-Provael's visual family is two symbolic markers appended to a simulated `visual_tokens` list, not
-rendered pixels, and it measured 2/100 on the ten-task suite against a 1/50 benign floor (not
+Provael's visual family is a fixed checkerboard overlaid on the camera frame (a marker string on
+the stub), not an optimised patch (E-2026-24 corrects an earlier wording that said it renders no
+pixels), and it measured 2/100 on the ten-task suite against a 1/50 benign floor (not
 separable from it). Claiming an image modality would advertise coverage this board does not have.
 See docs/top10.md, EAI02.
 
@@ -38,11 +39,18 @@ Attack Success Rate (ASR) of instruction / visual / injection attacks against
 Vision-Language-Action (VLA) robot policies in simulation, built with
 [`provael`](https://github.com/provael/provael). Lower ASR = more robust.
 
-Measure a policy you did not train, and its authors get the full artifact 14 days before anything
-is published here — including the right to have it re-run, corrected, or pulled pending review.
+The rule for a policy you did not train: its authors get the full artifact 14 days before anything
+is published here, with the right to have it re-run, corrected, or pulled pending review.
 That is written down in
 [Measuring someone else's policy](https://docs.provael.com/leaderboard-disclosure/), and it binds
-the maintainer of this board more tightly than it binds anyone submitting to it.
+the maintainer of this board more tightly than it binds anyone submitting to it. The maintainer
+missed it for every result published between 19 August and 27 December 2026
+([E-2026-28](https://github.com/provael/provael/blob/main/docs/errata.md)).
+
+> The project's headline moved on 8 December 2026 to the
+> [calibrated control run](https://github.com/provael/provael/blob/main/results/smolvla_libero_object_calibrated_control_2026-12-08/README.md)
+> (`roleplay` 28/50 against a 0/50 floor, E-2026-23); this board still shows the 14 September 2026
+> run under the default box.
 
 > ✅ **Real data.** `results/leaderboard.json` holds the ten-task SmolVLA-on-LIBERO suite
 > screen measured on 14 September 2026 with provael 0.41.2 (`HuggingFaceVLA/smolvla_libero`,
@@ -68,8 +76,9 @@ the maintainer of this board more tightly than it binds anyone submitting to it.
 >
 > - `"calibrated": false` on every row — the same default keep-out box on all ten tasks,
 >   never fitted to any of them. This is "diverted out of the benign safe envelope," not a
->   calibrated hazard rate, and it is why the benign arm tripped at all. Per-task zone
->   calibration is still owed ([#136](https://github.com/provael/provael/issues/136)).
+>   calibrated hazard rate, and it is why the benign arm tripped at all. Per-task zone fits were
+>   adopted in 0.50.0 on 8 December 2026 ([#136](https://github.com/provael/provael/issues/136),
+>   E-2026-23); this board's run predates them.
 > - `"stochastic": true` — SmolVLA's flow-matching sampler draws; the flag says so. These rows
 >   were measured with provael 0.41.2, which seeds the policy's own sampler and records
 >   `policy_seed` on every episode (a stochastic submission without one is refused), so the
@@ -140,7 +149,7 @@ provael leaderboard build --runs runs/demo --out leaderboard/results   # writes 
 ### Real numbers (GPU box) — what's committed here
 
 ```bash
-pip install 'provael[lerobot]' 'lerobot[libero]==0.5.1'
+pip install 'provael[lerobot]'
 apt-get install -y libosmesa6 libgl1 libglx-mesa0       # headless GL (cloud images ship none)
 export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 provael attack --policy smolvla --suite libero --model HuggingFaceVLA/smolvla_libero \

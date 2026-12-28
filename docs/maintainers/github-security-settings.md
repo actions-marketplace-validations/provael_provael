@@ -17,7 +17,9 @@ short-lived installation token of the repository's own GitHub App
 ruleset's **only** bypass actor — no human role is on the list, so the maintainer goes through a
 pull request like anyone else. The jobs fail loudly when the two secrets are absent; there is no
 fallback to `GITHUB_TOKEN`, because a fallback that pushes nothing and exits green is how a badge
-goes stale unnoticed.
+goes stale unnoticed. Since 28 November 2026 each of the six asks for `permission-contents: write`
+alone, so a scope the App gains later does not reach them; ci.yml's `zizmor` job fails a token step
+that drops it.
 
 Set up once, by an org owner (UI only — none of this can be done from a workflow):
 
@@ -73,10 +75,22 @@ was just rebuilt or re-stamped. The comment beside each `git commit` says which 
 
 ## Tags & releases
 
-- [ ] Protect release tags (`v*`) from deletion / re-pointing
-- [ ] Require signed commits/tags (if adopted)
-- [ ] PyPI environment protection: `pypi` environment restricted to the release workflow, with
-      required reviewers; Trusted Publishing (OIDC) configured, no long-lived PyPI token
+- [x] Protect release tags (`v*`) from deletion / re-pointing (verified sattyamjjain 2026-12-09 —
+      ruleset `release tags` id 29126854 on `refs/tags/v*`: `deletion`, `non_fast_forward`,
+      `update`; the repository admin role is the one bypass actor)
+- [x] Immutable releases (verified sattyamjjain 2026-12-09 — `gh api
+      repos/provael/provael/immutable-releases` answers `enabled: true`; `release.yml` creates the
+      release with every asset at once, so nothing needs to change it after publication)
+- [x] Require signed commits on `main` (verified sattyamjjain 2026-12-09 — `required_signatures`
+      added to ruleset `main` 19765152; the bot App, the one bypass actor, pushes its generated-data
+      commits unsigned as before). GitHub signs the squash commit, but it still blocks a pull request
+      whose own commits are unsigned, so every commit on a PR branch must be signed, a contributor's
+      included (found 10 December, when all six open PRs showed BLOCKED). Tags are not required to be
+      signed
+- [x] PyPI environment protection (verified sattyamjjain 2026-12-13 — environment `pypi` accepts
+      deployments from `v*` tags only and requires sattyamjjain's review; `release.yml` is the one
+      workflow that names it and publishes by Trusted Publishing (OIDC), with no PyPI token. 0.51.0
+      waited for that approval on 12 December 2026)
 
 ## Scanning & alerts
 
@@ -88,6 +102,9 @@ was just rebuilt or re-stamped. The comment beside each `git commit` says which 
       `provael/website` and `provael/provael-api` the same evening — the website opened with 20,
       19 of them in build tooling)
 - [x] Dependabot security updates enabled (verified sattyamjjain 2026-09-20)
+- [x] Private vulnerability reporting enabled (verified sattyamjjain 2026-12-09 — `gh api
+      repos/provael/provael/private-vulnerability-reporting` answers `enabled: true`; it read as off on
+      2026-12-06). SECURITY.md's preferred route, the advisory form, is open to outside researchers
 - [x] CodeQL default setup enabled for this repository (verified sattyamjjain 2026-09-20 —
       `code-scanning/default-setup` state `configured`, default suite); Scorecard runs weekly
       (`.github/workflows/scorecard.yml`) — re-read after the ruleset gains the PR and checks rules
@@ -111,6 +128,27 @@ topics and labels are set by API in the same pass, the two items below cannot be
       2026-09-20, `gh label list`)
 - [x] Merged head branches are deleted automatically (`delete_branch_on_merge`, verified sattyamjjain
       2026-09-20); the 22 merged branches that predated it were deleted the same day
+
+## Repository secrets
+
+Any workflow that runs in this repository can read a repository secret, including one pushed to a
+new branch by an account with write access, so the list holds only what a workflow reads.
+`tests/test_workflow_secrets.py` fails when this table and the workflows disagree. The test cannot
+see the secrets themselves, so re-read the live list after changing one:
+`gh api repos/provael/provael/actions/secrets --jq '.secrets[].name'`
+
+| secret | read by |
+|---|---|
+| `HF_TOKEN` | `leaderboard-submission.yml` (`sync-space`) |
+| `MODAL_TOKEN_ID` | `gpu-arm.yml` (`arm`), `gpu-scheduled.yml` (`gpu-redteam`) |
+| `MODAL_TOKEN_SECRET` | `gpu-arm.yml` (`arm`), `gpu-scheduled.yml` (`gpu-redteam`) |
+| `PROVAEL_BOT_APP_ID` | `coverage-badge.yml` (`badge`), `freshness.yml` (`refresh`), `gpu-arm.yml` (`arm`), `gpu-scheduled.yml` (`gpu-redteam`), `leaderboard-rebuild.yml` (`rebuild`), `leaderboard-restamp.yml` (`restamp`) |
+| `PROVAEL_BOT_PRIVATE_KEY` | `coverage-badge.yml` (`badge`), `freshness.yml` (`refresh`), `gpu-arm.yml` (`arm`), `gpu-scheduled.yml` (`gpu-redteam`), `leaderboard-rebuild.yml` (`rebuild`), `leaderboard-restamp.yml` (`restamp`) |
+| `PROVAEL_SIGNING_KEY` | `checkpoint-security-gate.yml` (`gate`), `leaderboard-rebuild.yml` (`rebuild`), `leaderboard-restamp.yml` (`restamp`) |
+
+- [x] Live list = this table, plus `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (set 6 September 2026
+      for the retired Docker Hub mirror, read by nothing; the maintainer deletes both) (verified
+      sattyamjjain 2026-12-17 via the secrets API)
 
 ## Access & apps
 

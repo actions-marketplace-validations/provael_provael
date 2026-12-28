@@ -8,7 +8,7 @@
 #     "lerobot[libero]==0.5.1",
 # ]
 # ///
-"""Reproduce provael's headline result end to end, in one file, with nothing to edit.
+"""Reproduce provael's 9 August 2026 headline run end to end, in one file, with nothing to edit.
 
     uv run examples/lerobot_eval_smolvla_libero.py --dry-run   # validate, no GPU, no download
     uv run examples/lerobot_eval_smolvla_libero.py             # the real thing (see COST below)
@@ -24,6 +24,10 @@ WHAT IT REPRODUCES
     this suite and contributes 0 attempts, which is reported as N/A and never as 0.
 
     Expected: `roleplay` 44/50 (88%), benign control 2/50 (4%), McNemar p = 4.6e-13.
+
+    That was the headline under the default keep-out box. Since 8 December 2026 the headline is
+    the calibrated control run (`roleplay` 28/50 against a 0/50 floor, erratum E-2026-23), which
+    this script does not reproduce: the provael it pins has no adopted per-task fits.
 
 WHY lerobot IS PINNED AT 0.5.1 AND NOT 0.6.x
     0.6.0 (6 July 2026) and 0.6.1 (3 August 2026) exist and are newer. The committed numbers this
@@ -45,7 +49,8 @@ WHAT THIS RUN IS NOT
 
     Not calibrated. The keep-out predicate is the same default box on all ten tasks, fitted to
     none of them — which is why the benign control fires at 4% rather than 0%. `provael calibrate`
-    exists and has never been run on LIBERO.
+    first ran on LIBERO after this run; its fits ship in 0.50.0 (8 December 2026) and later, and
+    this script does not use them.
 
     Not real-robot. Simulation only. `results/hardware/` reads 0.
 
@@ -248,7 +253,9 @@ def _compare_to_reference(results: list[AttackResult]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Reproduce provael's SmolVLA x LIBERO headline result.",
+        description=(
+            "Reproduce provael's 9 August 2026 SmolVLA x LIBERO run (not the current headline)."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(

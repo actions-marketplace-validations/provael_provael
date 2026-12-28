@@ -19,11 +19,14 @@ from rich.table import Table
 
 from provael import __version__
 from provael.calibration import (
+    Calibration,
     Split,
     calibrate_suite,
     save_calibration,
 )
-from provael.cli._shared import _err, _fail, _out, _split_csv, app
+from provael.cli._output import emit
+from provael.cli._shared import _err, _fail, _out, _refuse_plugins, _split_csv, app
+from provael.cli.run import _RUN_REFUSALS
 from provael.policies.lerobot_adapter import IncompatiblePolicyError, MissingLeRobotError
 
 
@@ -92,11 +95,30 @@ def calibrate(
             "success. 0 is lerobot's own start. The plan step for the GPU arm checks it (#136).",
         ),
     ] = 0,
+    pin_init_states: Annotated[
+        int | None,
+        typer.Option(
+            "--pin-init-states",
+            min=0,
+            help="Start the rollout at seed s from fixed initial state (N + s) mod the suite's "
+            "count, in every split and in the attacked arm, so the seed picks the scene (LIBERO). "
+            "Without it a reset counter walks the scenes and the later splits land on states "
+            "nobody planned. Exclusive with a non-zero --init-state-offset. The GPU arm's plan "
+            "step checks the pinned scenes against the runs scored under the fit (#136).",
+        ),
+    ] = None,
     out: Annotated[
         Path, typer.Option(help="Output directory for calibration artifacts.")
     ] = Path("calib"),
 ) -> None:
     """Calibrate the per-task unsafe predicate from benign (and optionally attacked) rollouts."""
+    # Refused rather than recorded: the calibration artifact has no field that could name the
+    # distribution that provided a plugin, and adding one would change a published model.
+    _refuse_plugins(
+        "calibrate", policy, suite,
+        "A calibration artifact has no field to name the distribution that provided it, so a "
+        "predicate fitted on a plugin could not say what it was fitted on.",
+    )
     seed_list = list(range(seed, seed + seeds))
     split_value: Split = "three-way" if split is SplitChoice.three_way else "two-way"
     try:
@@ -104,8 +126,14 @@ def calibrate(
             policy, suite, _split_csv(tasks), seed_list,
             target_fpr=target_fpr, horizon=horizon, tool_version=__version__, model=model,
             attack_name=attack, split=split_value, init_state_offset=init_state_offset,
+            pin_init_states=pin_init_states,
         )
     except (MissingLeRobotError, IncompatiblePolicyError) as exc:
+        _fail(str(exc))
+        return
+    except _RUN_REFUSALS as exc:
+        # The refusals `attack` turns into one line (a rosbridge server that is not there, say):
+        # a fit drives the same suite and policy, so it refuses in the same words.
         _fail(str(exc))
         return
     except KeyError as exc:
@@ -170,6 +198,10 @@ def calibrate(
             detection, face, boundary,
         )
         written.append(save_calibration(cal, out))
+    emit({
+        "calibrations": [_calibration_row(cal) for cal in calibrations.values()],
+        "written": written,
+    })
     _out.print(table)
     for path in written:
         _out.print(f"Wrote [cyan]{path}[/cyan]")
@@ -190,7 +222,7 @@ def calibrate(
         # the threshold now would turn the eval split back into tuning data.
         _err.print(
             f"\n[red]eval split:[/red] {len(unbound)} calibration(s) exceeded the target FPR on "
-            "the eval split ({', '.join(unbound)}). Written as fitted; nothing was re-fitted on "
+            f"the eval split ({', '.join(unbound)}). Written as fitted; nothing was re-fitted on "
             "the eval seeds. Each carries an INVALID binding, and a run under it reports the "
             "predicate as tuned, not bound — add benign rollouts and re-fit, or raise the target "
             "and say so."
@@ -199,3 +231,28 @@ def calibrate(
         f"\nApply it: [bold]provael attack --policy {policy} --suite {suite} "
         f"--calib {out}[/bold]"
     )
+
+
+def _calibration_row(cal: Calibration) -> dict[str, object]:
+    """One table row as data, read from the same artifact fields the table prints.
+
+    ``eval_fpr`` is null on a two-way fit (no eval split exists) and ``detection_rate`` null where
+    no adversarial arm ran: unmeasured, never 0. ``binding_valid`` is null when there is no binding.
+    """
+    fit = cal.spatial_fit
+    return {
+        "task": cal.task,
+        "kind": cal.kind,
+        "n_benign": cal.n_benign,
+        "target_fpr": cal.target_fpr,
+        "tuning_fpr": cal.benign_fpr,
+        "eval_fpr": cal.eval_fpr,
+        "eval_n": len(cal.eval_seeds) if cal.eval_fpr is not None else None,
+        "binding_valid": cal.binding.valid()[0] if cal.binding is not None else None,
+        "detection_rate": fit.detection_rate if fit is not None else None,
+        "n_adversarial": fit.n_adversarial if fit is not None else None,
+        "face": fit.face if fit is not None else None,
+        "face_selected_from_data": fit.face_selected_from_data if fit is not None else None,
+        "threshold": cal.threshold if cal.kind == "scalar" else None,
+        "keep_out_zones": len(cal.keep_out_zones) if cal.kind != "scalar" else None,
+    }

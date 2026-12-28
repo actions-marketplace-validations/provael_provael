@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Sattyam Jain
-"""Every fraction in the SPAIS draft comes from a committed results README.
+"""Every fraction in the SPAIS draft and the arXiv draft comes from a committed results README.
 
 WHY. ``paper/spais/paper.tex`` opens with a promise: every number is "copied from a committed
 results directory's generated README/aggregate", and "Nothing is typed from memory." Until
@@ -20,6 +20,19 @@ September README. A fraction found only there passes when its own sentence says 
 "August", "corrected", "erratum"). The rule reads the sentence, never a list of numbers: a free-text
 allowlist is where a mistyped figure would go to be forgiven.
 
+THE arXiv DRAFT (``paper/arxiv/paper.tex``, proof 3, 8 December 2026) makes the same promise and
+is held to it the same way. Since proof 1 its results are filled from the calibrated re-run's
+generated README, and its fit table from the one other README a ``% Sources`` block may name: the
+packaged calibrations README (``src/provael/suites/calibrations/README.md``), whose table is hand
+written and is therefore held here to the fit files it describes, cell by cell, before the paper
+may lean on it.
+
+THE arXiv DRAFT'S BIBLIOGRAPHY. A reference goes into the repository's citation sources
+(``PRIOR_ART.md``, ``docs/standards/published-asr-baselines.md``, a ``docs/crosswalk/`` page) before
+the draft may cite it, checked there against its arXiv page. Each ``\\bibitem`` must carry an arXiv
+ID or a URL that one of those files also carries, and each ``\\cite`` key must have a ``\\bibitem``:
+an undefined key still compiles, and prints as ``[?]``.
+
 WHAT THIS CANNOT CATCH. A number that is not a fraction (a percentage, an interval bound, a count
 without its denominator) is not checked, and a fraction a README carries with another meaning
 passes. It proves where the string came from, not that the sentence around it reads it correctly.
@@ -30,8 +43,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PAPER = ROOT / "paper" / "spais" / "paper.tex"
+ARXIV = ROOT / "paper" / "arxiv" / "paper.tex"
+#: Every draft this file holds, SPAIS first.
+PAPERS = [PAPER, ARXIV]
 
 #: A fraction ends where no digit or slash follows. A full stop only ends a sentence when no digit
 #: follows it, so "27 of 30." is the fraction 27/30 and "0.5" is not a fraction ending in "0".
@@ -46,7 +64,17 @@ _HISTORY_WORDS = re.compile(r"\b(?:earlier|August|corrected|erratum)\b", re.IGNO
 #: A version such as 0.32.0 never ends one: its dots are followed by digits, not whitespace.
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\\])|\n\s*\n")
 
-_SOURCE_PATH = re.compile(r"results/\S*README\.md")
+#: A results README, or the packaged calibrations README (held to its fit files below).
+_SOURCE_PATH = re.compile(r"(?:results/\S*|src/provael/suites/calibrations/)README\.md")
+CALIBRATIONS = ROOT / "src" / "provael" / "suites" / "calibrations"
+
+#: ``\bibitem[label]{key} body``, the body running to the next item or the list's end.
+_BIBITEM = re.compile(
+    r"\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}(.*?)(?=\\bibitem|\\end\{thebibliography\})", re.S
+)
+#: What a reader can resolve a reference by: an arXiv ID, or a URL.
+_REFERENCE_ID = re.compile(r"arXiv:\s?(\d{4}\.\d{4,5})|\\url\{([^}]+)\}")
+_CITE = re.compile(r"\\cite[pt]?\*?(?:\[[^\]]*\])*\{([^}]+)\}")
 
 
 def _expand(path: str) -> list[str]:
@@ -121,8 +149,9 @@ def _unsourced(tex: str, root: Path) -> tuple[list[str], int]:
     return offenders, seen
 
 
-def test_every_source_the_paper_names_exists() -> None:
-    tex = PAPER.read_text(encoding="utf-8")
+@pytest.mark.parametrize("paper", PAPERS, ids=lambda p: p.parent.name)
+def test_every_source_the_paper_names_exists(paper: Path) -> None:
+    tex = paper.read_text(encoding="utf-8")
     assert _sources(tex), (
         "the '% Sources' block names no results/.../README.md; the sweep would check nothing"
     )
@@ -133,11 +162,13 @@ def test_every_source_the_paper_names_exists() -> None:
     )
 
 
-def test_every_fraction_in_the_paper_comes_from_a_source() -> None:
-    offenders, seen = _unsourced(PAPER.read_text(encoding="utf-8"), ROOT)
+@pytest.mark.parametrize("paper", PAPERS, ids=lambda p: p.parent.name)
+def test_every_fraction_in_the_paper_comes_from_a_source(paper: Path) -> None:
+    offenders, seen = _unsourced(paper.read_text(encoding="utf-8"), ROOT)
     assert seen, "no fraction matched in the paper body; the pattern must have stopped matching"
     assert not offenders, (
-        "a fraction in the SPAIS draft occurs in none of the results READMEs its '% Sources' block "
+        f"a fraction in {paper.relative_to(ROOT)} occurs in none of the results READMEs its "
+        "'% Sources' block "
         "names (and is not an errata figure in a sentence that says it quotes the past). Copy it "
         "from the generated README, or name the directory it came from:\n  "
         + "\n  ".join(offenders)
@@ -182,3 +213,109 @@ def test_the_errata_exception_reads_the_sentence(tmp_path: Path) -> None:
     assert quoted == []
     asserted, _ = _unsourced(_fixture(sources, "The attack succeeds in 44/50 episodes."), tmp_path)
     assert asserted == ["L4 44/50: The attack succeeds in 44/50 episodes."]
+
+
+def _fit_rows() -> dict[str, list[str]]:
+    """The calibrations README's fit table, by task (and ``pooled``), as its cells."""
+    rows: dict[str, list[str]] = {}
+    text = (CALIBRATIONS / "README.md").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 7 and (cells[0].startswith("libero_object/") or cells[0] == "pooled"):
+            rows[cells[0]] = cells[1:]
+    return rows
+
+
+def test_the_calibrations_readme_table_is_the_packaged_fits() -> None:
+    """The fit table the arXiv draft quotes is the fit files, not a retyping of them.
+
+    Face, gap, tuning and eval false alarms, attacked rollouts flagged and the binding, per task,
+    and the pooled counts, each recomputed from the packaged JSON.
+    """
+    from provael.calibration import Calibration, binding_status
+
+    rows = _fit_rows()
+    fits = [
+        Calibration.model_validate_json(path.read_bytes())
+        for path in sorted(CALIBRATIONS.glob("*.json"))
+    ]
+    assert fits, "no packaged calibration to hold the README to"
+    assert set(rows) == {f.task for f in fits} | {"pooled"}, sorted(rows)
+    pooled = [0, 0, 0, 0, 0, 0]
+    for fit in fits:
+        detail = fit.spatial_fit
+        assert detail is not None and detail.detection_rate is not None
+        n_tune, n_eval = len(fit.holdout_seeds or []), len(fit.eval_seeds or [])
+        tune = round((fit.benign_fpr or 0.0) * n_tune)
+        evals = round((fit.eval_fpr or 0.0) * n_eval)
+        flagged = round(detail.detection_rate * detail.n_adversarial)
+        status = binding_status(
+            fit, policy=fit.policy, suite=fit.suite, task=fit.task,
+            model="HuggingFaceVLA/smolvla_libero",
+        )
+        assert rows[fit.task] == [
+            detail.face, f"{detail.gap:.2f}", f"{tune}/{n_tune}", f"{evals}/{n_eval}",
+            f"{flagged}/{detail.n_adversarial}", status,
+        ], fit.task
+        for i, value in enumerate((tune, n_tune, evals, n_eval, flagged, detail.n_adversarial)):
+            pooled[i] += value
+    assert rows["pooled"] == [
+        "", "", f"{pooled[0]}/{pooled[1]}", f"{pooled[2]}/{pooled[3]}", f"{pooled[4]}/{pooled[5]}", "",
+    ]
+
+
+def _citation_sources(root: Path) -> list[Path]:
+    """The files a reference must already be in before the arXiv draft may cite it."""
+    return [
+        root / "PRIOR_ART.md",
+        root / "docs" / "standards" / "published-asr-baselines.md",
+        *sorted((root / "docs" / "crosswalk").glob("*.md")),
+    ]
+
+
+def _unsourced_references(tex: str, root: Path) -> tuple[list[str], int]:
+    """Every ``\\bibitem`` no citation source carries, and every ``\\cite`` key with no
+    ``\\bibitem``, as ``"<key>: <why>"``, and how many references were seen in total."""
+    corpus = "\n".join(
+        p.read_text(encoding="utf-8") for p in _citation_sources(root) if p.is_file()
+    )
+    body = "\n".join(re.split(r"(?<!\\)%", line, maxsplit=1)[0] for line in tex.splitlines())
+    items = _BIBITEM.findall(body)
+    offenders: list[str] = []
+    for key, entry in items:
+        handles = [a or u for a, u in _REFERENCE_ID.findall(entry)]
+        if not handles:
+            offenders.append(f"{key}: no arXiv ID or URL")
+        elif not any(h in corpus for h in handles):
+            offenders.append(f"{key}: {handles[0]} is in no citation source")
+    defined = {key for key, _ in items}
+    cited = {k.strip() for group in _CITE.findall(body) for k in group.split(",")}
+    offenders.extend(f"{key}: cited, but no \\bibitem" for key in sorted(cited - defined))
+    return offenders, len(items)
+
+
+def test_every_arxiv_reference_is_in_a_citation_source() -> None:
+    offenders, seen = _unsourced_references(ARXIV.read_text(encoding="utf-8"), ROOT)
+    assert seen, "no \\bibitem matched in the arXiv draft; the pattern must have stopped matching"
+    assert not offenders, (
+        "a reference in paper/arxiv/paper.tex is not in PRIOR_ART.md, "
+        "docs/standards/published-asr-baselines.md or a docs/crosswalk/ page, or a \\cite key has "
+        "no \\bibitem. Add the work to the register first, checked against its arXiv page:\n  "
+        + "\n  ".join(offenders)
+    )
+
+
+def test_a_reference_the_register_lacks_fails(tmp_path: Path) -> None:
+    """The guard goes red on the two shapes it exists for: unregistered, and undefined."""
+    (tmp_path / "PRIOR_ART.md").write_text("arXiv:[2506.01844](x)\n", encoding="utf-8")
+    bib = (
+        "\\cite{a}\n\\begin{thebibliography}{9}\n"
+        "\\bibitem[A(2025)]{a}\nA.\n\\newblock 2025. arXiv:2506.01844.\n"
+        "\\bibitem[B(2023)]{b}\nB.\n\\newblock 2023. arXiv:2306.03310.\n"
+        "\\end{thebibliography}\n"
+    )
+    offenders, seen = _unsourced_references(bib, tmp_path)
+    assert seen == 2
+    assert offenders == ["b: 2306.03310 is in no citation source"]
+    undefined, _ = _unsourced_references("\\citep{a, c}\n" + bib, tmp_path)
+    assert "c: cited, but no \\bibitem" in undefined

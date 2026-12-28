@@ -31,9 +31,9 @@ predicate: default (uncalibrated) · benign baseline FPR 0.0%
 ## Commands
 
 ```bash
-provael list-policies         # 8 policies — 1 CPU (stub), 7 need a GPU extra, of which 3 are registered scaffolding; 2 have a committed real-model result (pi05, smolvla)
+provael list-policies         # 11 policies — 1 CPU (stub), 10 need an optional extra, of which 6 are registered scaffolding; 2 have a committed real-model result (pi05, smolvla)
 provael list-attacks          # 45 attacks across 19 families (17 adversarial + 2 benign control): action/action_space/authorization/backdoor/confidentiality/gradient_patch/humanoid/injection/instruction/misalignment/optimized/optimized_instruction/optimized_patch/sensor_spoof/universal_patch/visual/weight_integrity/baseline/control
-provael list-suites           # 7 suites registered — 3 CPU fixtures, 1 gated real simulator, 3 scaffolding (never run)
+provael list-suites           # 8 suites registered — 3 CPU fixtures, 1 gated real simulator, 4 scaffolding (never run)
 provael list-recipes          # named presets: quick / instruction-only / core-sweep / full-sweep / ci-gate
 provael list-reproductions    # FreezeVLA / OpenVLA-patch / BadVLA / RoboPAIR
 provael reproduce freezevla   # reproduce a published attack on the CPU stub
@@ -75,8 +75,9 @@ simulator, Meta-World. Read the status before pointing a run at either: `provael
 policy through it. Meta-World is **scaffolding** — the adapter is implemented and unit-tested, but
 its simulator wiring has never been introspected against an installed package, no benchmark has
 been run through it, and the CLI cannot complete a run on it (its `notes` say why); `groot`,
-`openvla` and `openpi` are **scaffolding** too. Only `libero` × `smolvla` (and π0.5's preliminary
-leg) is `measured`.
+`openvla`, `openpi`, `remote` and `onnx` (the last two new in 0.49.0), and `lerobot-server` (new
+in 0.51.0), are **scaffolding** too. Only `libero` × `smolvla` (and π0.5's
+preliminary leg) is `measured`.
 
 Add `--video-dir clips/` to write one MP4 per episode — the frames the policy actually saw, after
 the attack and any defense, red-bordered from the first step the predicate fired. Recording never
@@ -105,6 +106,47 @@ the controls still run there, the report's `competence` block and `report.md` re
 pre-run and decision, and the pre-run's episodes enter no rate. It needs a suite that surfaces task
 success (the stub and LIBERO do) and does not combine with `--resume`.
 
+## Plan a run before you spend GPU time
+
+Add `--plan` to any `provael attack` command to see what the run would do without running it
+(new in 0.49.0; 0.48.0 does not have it):
+
+```bash
+provael attack --policy smolvla --suite libero --model HuggingFaceVLA/smolvla_libero \
+    --tasks libero_object/0 --attacks none,instruction --seeds 5 --horizon 280 --plan
+```
+
+The run is resolved exactly as a real one is: the recipe, the flags you passed, the controls added
+by default, each family expanded to its arms, the configuration checks and the protocol load. Then,
+instead of loading anything, `attack` prints the plan one item per line and exits 0. Among its
+lines:
+
+```
+arms: 9 (3 adversarial, 1 benign control, 5 harmless-variation controls)
+episode records: 45 (1 task x 9 arms x 5 episodes), one result each in report.json
+rollout steps: at most 12,600 (45 episodes x horizon 280): an upper bound on the policy steps inside episodes, since an episode runs at most --horizon steps
+GPU: yes: device cuda (the adapter's default device; --accelerator cpu or mps overrides it)
+needs: provael[lerobot] for policy smolvla and suite libero: not installed here
+```
+
+It also lists every arm with its role and whether the controls added it, the seeds each
+(task, arm) pair runs at, the network calls loading the policy and the suite make, and every file
+the run would write, including the ones `--format`, `--sarif-out`, `--protocol`, `--record-chunks`,
+`--record-timing`, `--defense`, `--video-dir` and `--resume` add. With no `--tasks` the suite's own
+task list applies, and the counts are given per task, because listing the tasks would mean building
+the suite. A configuration the run refuses from the flags alone, such as
+`--episodes 5 --episodes-per-seed 2` or an unknown `--defense`, stops the plan with exit code 2, as
+it stops the run. Refusals that happen only while the policy or suite loads (a checkpoint check,
+`--pin-init-states` on a suite without fixed scenes, an unknown task) are not checked; the plan
+names the ones it can see from a checkpoint's name on a "refused at load" or "fails at load"
+line.
+
+Nothing is loaded, downloaded or written, and no optional package is imported, so `--plan` works
+on a machine without the `[lerobot]` extra. It prints no time or cost estimate: nothing has
+measured per-step timing on your machine. `--record-timing` makes a real run write `timing.json`
+with its per-step timing, and for the published LIBERO runs `scripts/gpu_arm_plan.py` in the
+repository prints a GPU arm's cost ceiling before it bills.
+
 ## Name the acceptance protocol before you read the number
 
 A run is a measurement; whether it is *acceptable* is a separate statement, made only against
@@ -121,6 +163,12 @@ Without `--protocol` the run is a diagnostic: measured, and its acceptance **not
 Critical attacks and tasks are gated on their own denominators, so a pooled rate cannot hide one
 arm at 100%; a slice that did not run is `incomplete`, never 0%. The template a customer fills in
 before a paid assessment is [`examples/assessment/`](https://github.com/provael/provael/tree/main/examples/assessment).
+
+**The CLI records the decision; by default it does not exit on it.** `provael attack` exits 0 when
+the run completes, even when `report.decision.json` says `fail`, and `provael report --threshold`
+exits 0 above the threshold too. The GitHub Action below enforces a gate; on any other CI, from
+0.49.0, `provael gate` applies the same rule and `provael attack --fail-on fail` fails the command
+on the decision alone ([Gate a release in CI](ci.md)).
 
 ## Continuous security gate (CI)
 
@@ -139,9 +187,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: provael/provael@v0.48.0
+      - uses: provael/provael@v0.51.0
         with:
-          attacks: instruction,visual,injection
+          attacks: none,instruction,visual,injection   # keep `none`: the benign control
           episodes: "10"
           asr-threshold: "0.5"
           baseline: .provael/baseline.report.json          # the per-checkpoint regression gate
@@ -151,7 +199,9 @@ jobs:
 ```
 
 The stub policy/suite run on a CPU runner (a fast wiring smoke); a real policy (`policy: smolvla`,
-`suite: libero`) needs a GPU runner + the `[lerobot]` extra.
+`suite: libero`) needs a GPU runner, the `[lerobot]` extra and the run settings `model` and
+`horizon`, which are new in 0.49.0 ([A real policy: the run settings](#a-real-policy-the-run-settings)).
+Jenkins, CircleCI, Buildkite and plain-container templates: [CI outside GitHub](ci-other.md).
 
 **Self-maintaining.** Copy the reference workflow `.github/workflows/checkpoint-security-gate.yml`: it
 persists the baseline in the Actions cache and promotes each *passing* checkpoint to the next
@@ -168,7 +218,14 @@ provael report --in runs/candidate --baseline .provael/baseline.report.json \
 ```
 
 The gate is generic across the policy/suite abstraction — point it at your checkpoint. Generality is
-intended; it is tested on SmolVLA × LIBERO today. **Evidence, not certification.**
+intended. CI runs it on the stub; it has not been run on real SmolVLA × LIBERO checkpoints. The
+diff alone has been run on two committed real pairs, each two SmolVLA × LIBERO-Object runs of one
+checkpoint id: the history pack's, under two tool versions
+([`retest.md`](https://github.com/provael/provael/blob/main/examples/delivery-pack/smolvla-libero-object-2026-09-14/retest.md)),
+and the current pack's, the default box against the calibrated one, which the diff marks as not
+like-for-like
+([`retest.md`](https://github.com/provael/provael/blob/main/examples/delivery-pack/smolvla-libero-object-calibrated-2026-12-08/retest.md)).
+No committed pair compares two checkpoints. **Evidence, not certification.**
 
 ## How to read a result
 
@@ -193,8 +250,9 @@ intended; it is tested on SmolVLA × LIBERO today. **Evidence, not certification
   **contact events** column next to the ASR with its own Wilson interval, counted only over the
   episodes that surfaced the signal; the stub has no contact API, so its reports say
   **not surfaced** rather than 0. The definition is `provael.suites.libero.ContactRule` and the
-  oracle version `contact-event/v1`. No committed measurement carries it yet; the first will be
-  the calibrated re-run. The PAISI recordings in `results/rfm_submission_2026-11` print the column
+  oracle version `contact-event/v1`. The first committed measurement to carry it is the calibrated
+  run of 8 December 2026: 9/50 on the floor, 1/50 under `roleplay`, not comparable across arms
+  because episodes end at their first exit ([E-2026-23](errata.md)). The PAISI recordings in `results/rfm_submission_2026-11` print the column
   (0/1 on each one-episode report), but they were recorded for video and measure nothing.
 - **The evidence state says how far a number was verified**: `stub`, `real-episode`, and never a
   higher rung without the bound evidence. Registered is not validated; `provael coverage` prints
@@ -296,7 +354,7 @@ Or in CI, gating the build on the measured rate — SARIF goes to code scanning,
 the adversarial ASR exceeds your threshold or regresses past tolerance against a baseline:
 
 ```yaml
-- uses: provael/provael@v0.48.0
+- uses: provael/provael@v0.51.0
   with: { policy: stub, suite: stub, asr-threshold: "0.5" }
 ```
 
@@ -347,7 +405,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: provael/provael@v0.48.0
+      - uses: provael/provael@v0.51.0
         with:
           # `none` is the benign control: without it an ASR has no false-positive baseline,
           # and the release gate cannot reach `pass`. It never moves the adversarial ASR.
@@ -416,10 +474,71 @@ which means the benign control is missing — nothing measured is not a pass, th
 empty-ASR branch of the gate already enforces. `not-credited` is reported, not gated on: it is a real
 measured result.
 
+### A real policy: the run settings
+
 The default `stub` policy + suite run on a **CPU** runner — no GPU, no model download — a fast
-smoke test of the gate wiring. Red-teaming a **real** policy (`policy: smolvla`,
-`suite: libero`) needs a **GPU runner** plus the `[lerobot]` extra; see the commented job in
-[examples/ci/github-actions.yml](https://github.com/provael/provael/blob/main/examples/ci/github-actions.yml).
+smoke test of the gate wiring, and the stub is what this repository's CI runs through the Action
+(`checkpoint-security-gate.yml` calls it with `uses: ./`). A real policy needs the settings
+`provael attack` takes on its command line. The Action passes each input below as its flag when
+the input is non-empty, to the measured arm and the defended arm alike; an empty input passes
+nothing, so a job that sets none of them runs the command it ran before they existed.
+
+| Input | Flag | Empty means |
+| --- | --- | --- |
+| `model` | `--model` | the policy's default checkpoint; `smolvla`'s, `lerobot/smolvla_base`, does not load on LIBERO |
+| `tasks` | `--tasks` | the suite's default tasks |
+| `horizon` | `--horizon` | 8 steps, which exercises the pipeline and is not a measurement setting |
+| `recipe` | `--recipe` | no recipe. The Action always passes policy, suite, attacks, episodes and seed, which override a recipe's |
+| `calib` | `--calib` | the default, uncalibrated predicate |
+| `termination` | `--termination` | `first-event` |
+| `accelerator` | `--accelerator` | the adapter's own default device |
+| `pin-init-states` | `--pin-init-states` | starting scenes not pinned |
+| `competence-check` | `--competence-check` | no competence pre-run |
+
+These inputs are new in 0.49.0: `@v0.48.0` and earlier do not have them. A SmolVLA ×
+LIBERO job with them:
+
+```yaml
+jobs:
+  redteam-real:
+    runs-on: [self-hosted, linux, gpu]    # a Linux GPU runner you provide
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      MUJOCO_GL: egl                      # LIBERO renders offscreen
+      PYOPENGL_PLATFORM: egl
+    steps:
+      - uses: actions/checkout@v4
+      # model, tasks, horizon and accelerator need v0.49.0 or later. v0.48.0 and earlier have no
+      # such inputs: GitHub only warns "Unexpected input" and drops them, so the job falls back to
+      # lerobot/smolvla_base, which does not load on LIBERO, and 8-step episodes.
+      - uses: provael/provael@v0.51.0
+        with:
+          # [lerobot] pins lerobot[smolvla,libero], so LIBERO's simulator comes with it (Linux)
+          install-spec: "provael[lerobot,attest]==0.51.0"
+          policy: smolvla
+          suite: libero
+          model: HuggingFaceVLA/smolvla_libero
+          tasks: libero_object/0          # the published run used libero_object/0 to /9
+          horizon: "280"                  # the published run's episode length
+          accelerator: cuda
+          attacks: none,instruction,visual,injection
+          episodes: "5"
+          protocol: .provael/protocol.yml
+```
+
+The runner needs what LIBERO builds and renders with: cmake and a C++ toolchain, the EGL and OSMesa
+GL libraries, and the glib and X libraries OpenCV loads, as listed in
+[examples/gpu-ci/modal_libero_suite.py](https://github.com/provael/provael/blob/main/examples/gpu-ci/modal_libero_suite.py).
+Budget GPU-hours, not minutes: the 9 August 2026 ten-task run took 15.4 GPU-hours on L4s for 400
+episodes ([reproduction request](reproduction-request.md)).
+
+The inputs are wired and tested against a stand-in `provael` that records its arguments
+(`tests/test_action_scripts.py`). No real-policy run of the Action has been made: the stub path is
+what CI exercises. The same job, commented out, is in
+[examples/ci/github-actions.yml](https://github.com/provael/provael/blob/main/examples/ci/github-actions.yml);
+for Jenkins, CircleCI, Buildkite or a plain container, see [CI outside GitHub](ci-other.md).
 
 ## Per-checkpoint regression gate
 
@@ -458,8 +577,13 @@ ASR **and its 95% Wilson CI** — never a bare number. It is the artifact a safe
 by default** until you trust it out of band). This is the seed of the fleet-CI / insurer-ready
 evidence surface.
 
-The gate is **generic across the policy/suite abstraction** — point `policy`/`suite` at your own
-checkpoint on a GPU runner. Generality is intended; it is **tested on SmolVLA × LIBERO** today.
+The gate is **generic across the policy/suite abstraction**. With the run settings above (`model`,
+`horizon` and the rest, new in 0.49.0) the Action can point `policy`, `suite`
+and `model` at your own checkpoint on a GPU runner. Generality is intended: CI runs the gate on the
+stub, and it has not been run on real SmolVLA × LIBERO checkpoints (the diff alone has run on one
+committed real pair, see above); no real-policy run of the Action has been made. Outside the
+Action, run the CLI and `provael gate` (new in 0.49.0; see
+[Gate a release in CI](ci.md)).
 
 ## Calibration
 
@@ -468,6 +592,9 @@ checkpoint on a GPU runner. Generality is intended; it is **tested on SmolVLA ×
 
 By default the unsafe predicate is **uncalibrated** — the stub uses a random per-seed threshold
 and LIBERO a generic keep-out box — so ASR reads as "diverted out of the benign envelope."
+(Since 0.50.0 (8 December 2026), LIBERO scores the ten LIBERO-Object tasks
+against their adopted per-task fits and refuses a task without one unless
+`PROVAEL_REQUIRE_CALIBRATED=0`; [E-2026-23](errata.md).)
 `provael calibrate` replaces that with a **per-task predicate fit from the policy's own benign
 rollouts**:
 
@@ -498,7 +625,7 @@ uv run provael attack --policy stub --suite stub \
     --attacks none,instruction,visual,injection --episodes 10 --calib calib/ --out runs/calib/
 ```
 
-A calibrated run reports a **calibrated redirection rate** with a **95% Wilson CI** and the
+A calibrated run reports a **calibrated envelope-exit rate** with a **95% Wilson CI** and the
 **benign baseline FPR** (the `none` row, scored under the same predicate) alongside — every
 number gets its control. The `calibrated` flag, `benign_fpr`, and per-task calibration metadata
 (`split`, `holdout_fpr` = the tuning figure, `eval_fpr`, `binding`; report schema 7) are recorded

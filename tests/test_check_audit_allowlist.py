@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import sys
 import tomllib
 from datetime import date, timedelta
@@ -245,6 +246,14 @@ def test_an_unknown_reachable_value_fails() -> None:
     assert "reachable must be one of" in problems[0]
 
 
+def test_an_entry_reachable_with_consent_is_listed() -> None:
+    """Listed, and stated affected by scripts/gen_vex.py (tests/test_vex.py holds that side)."""
+    problems = caa.check(
+        report_text(NEW_ADVISORY), passing_list(entry(reachable="with consent")), TODAY
+    )
+    assert problems == []
+
+
 def test_the_same_entry_twice_fails() -> None:
     problems = caa.check(report_text(NEW_ADVISORY), passing_list(entry(), entry()), TODAY)
     assert len(problems) == 1
@@ -354,21 +363,25 @@ def test_the_policyserver_justification_survives_on_the_list() -> None:
     assert entry_["in_feed"] is False
 
 
-def test_the_transformers_remote_code_entry_rests_on_a_check_that_exists() -> None:
-    """PYSEC-2026-2290 is "no" only because of the check before load that its reason names.
+def _ungrounded_ignores(run: str, allowlist: dict[str, Any]) -> list[str]:
+    """Ids a gating audit ignores that the reviewed list does not hold as unreachable."""
+    reviewed = {raw["id"] for raw in allowlist["advisory"] if raw["reachable"] == "no"}
+    return sorted(set(re.findall(r"--ignore-vuln[ =](\S+)", run)) - reviewed)
 
-    The entry is listed, rather than failing the lane, on that one argument. If the check were
-    renamed or moved, the list would go on saying "no" about a path that had reopened, so this
-    holds the reason to the code; tests/test_checkpoint_code.py holds the code to the behaviour.
-    """
-    from provael import integrity
 
-    entry_ = {raw["id"]: raw for raw in _committed()["advisory"]}["PYSEC-2026-2290"]
-    assert entry_["reachable"] == "no"
-    assert "checkpoint_code_problems in src/provael/integrity.py" in entry_["reason"]
-    assert "PROVAEL_TRUST_CHECKPOINT_CODE=1" in entry_["reason"], "the residual risk is stated"
-    assert callable(integrity.checkpoint_code_problems)
-    assert integrity.TRUST_CHECKPOINT_CODE_ENV == "PROVAEL_TRUST_CHECKPOINT_CODE"
+def test_the_gating_audit_ignores_only_what_the_list_reviews() -> None:
+    """Added 22 December 2026 with the flag for Pillow's ImageMath advisory. `--ignore-vuln` has no
+    review date of its own, so an id may sit there only while the list holds it with one."""
+    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    runs = [
+        step["run"]
+        for step in workflow["jobs"]["audit"]["steps"]
+        if "pip-audit==" in step.get("run", "")
+    ]
+    assert any("--strict" in run for run in runs)
+    for run in runs:
+        assert _ungrounded_ignores(run, _committed()) == [], "add it to the allow-list, or drop it"
+    assert _ungrounded_ignores("pip-audit --ignore-vuln GHSA-none", _committed()) == ["GHSA-none"]
 
 
 def _lane() -> dict[str, Any]:
@@ -403,3 +416,66 @@ def test_nothing_can_swallow_the_checkers_verdict() -> None:
 
 def test_the_lane_still_refuses_a_vacuous_export() -> None:
     assert "'^torch=='" in _lane()["run"]
+
+
+# THE LANE EXPORTS WHAT IT SAYS IT AUDITS (13 December 2026). Its comment named [inspect] among
+# "every extra that co-installs" while the export carried no `--extra inspect` (inspect-ai reached
+# the lane only through the dev group), and [hardware] was in neither, so its servo and input
+# packages were audited by no lane. Nothing compared the export with the extras pyproject.toml
+# declares. An extra is now exported, or named here with the reason it cannot be.
+_NOT_EXPORTED = {
+    "openpi": "declared conflict with lerobot and hardware ([tool.uv] conflicts): no single "
+    "export can hold openpi-client's numpy<2.0 beside lerobot's numpy>=2.0",
+}
+
+
+def _declared_extras() -> set[str]:
+    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text("utf-8"))
+    return set(pyproject["project"]["optional-dependencies"])
+
+
+def _exported(run_: str) -> set[str]:
+    return set(re.findall(r"--extra[ =]([A-Za-z0-9_-]+)", run_))
+
+
+def _unaudited(run_: str, declared: set[str]) -> list[str]:
+    return sorted(declared - _exported(run_) - set(_NOT_EXPORTED))
+
+
+def _lane_comment() -> str:
+    """The comment block directly above the lane's step in ci.yml (YAML drops comments)."""
+    lines = (REPO / ".github" / "workflows" / "ci.yml").read_text("utf-8").splitlines()
+    end = next(i for i, ln in enumerate(lines) if "- name: Audit GPU extras (allow-listed)" in ln)
+    start = end
+    while start > 0 and lines[start - 1].lstrip().startswith("#"):
+        start -= 1
+    return "\n".join(lines[start:end])
+
+
+def test_the_lane_exports_every_declared_extra() -> None:
+    missing = _unaudited(_lane()["run"], _declared_extras())
+    assert not missing, (
+        f"the GPU-extras audit lane exports no {missing}: add `--extra <name>` to its export, or "
+        "name the extra in _NOT_EXPORTED with the reason it cannot be exported"
+    )
+
+
+def test_an_unexported_extra_is_a_real_one_and_stays_unexported() -> None:
+    declared, exported = _declared_extras(), _exported(_lane()["run"])
+    for name, reason in _NOT_EXPORTED.items():
+        assert name in declared, f"{name} is no extra; drop its exception"
+        assert name not in exported, f"{name} is exported after all; drop its exception"
+        assert reason
+
+
+def test_every_extra_the_comment_names_is_exported() -> None:
+    named = set(re.findall(r"\[([a-z][a-z0-9-]*)\]", _lane_comment())) & _declared_extras()
+    assert len(named) >= 12, f"the comment scan found only {sorted(named)}; it is reading the wrong lines"
+    assert named <= _exported(_lane()["run"]), f"named but not exported: {sorted(named - _exported(_lane()['run']))}"
+
+
+def test_a_lane_without_an_extra_is_caught_by_name() -> None:
+    """The fixture: the lane as it stood before 13 December 2026, with no `--extra inspect`."""
+    run_ = _lane()["run"].replace(" --extra inspect", "")
+    assert run_ != _lane()["run"], "the fixture no longer removes anything"
+    assert _unaudited(run_, _declared_extras()) == ["inspect"]

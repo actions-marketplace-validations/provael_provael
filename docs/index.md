@@ -28,9 +28,14 @@ state. The headline number is the ASR, reported with a 95% Wilson CI and a benig
 - **CPU-first.** The whole engine (attacks, scoring, runner, report, CLI) runs and is tested on a
   plain CPU with a deterministic stub. Real policies live behind optional extras + a
   `PROVAEL_INTEGRATION` gate: SmolVLA and π0.5 have been measured on LIBERO; π0 and π0-FAST are
-  runnable adapters with no committed result yet; GR00T, OpenVLA and openpi are registered
-  scaffolding that has never run (`watch/registry.json`). LIBERO is the simulator every committed
-  real-policy result ran on; Meta-World is registered scaffolding that no benchmark has run through.
+  runnable adapters with no committed result yet; GR00T, OpenVLA, openpi, the `remote`
+  [policy server](policy-server-protocol.md) client and the `onnx`
+  [deployed-artifact](deployed-artifact.md) runner (both new in 0.49.0) and the `lerobot-server`
+  client for [LeRobot's policy server](lerobot-policy-server.md) (new in 0.51.0) are
+  registered scaffolding that has never run a real policy (`watch/registry.json`). LIBERO is the simulator every committed
+  real-policy result ran on; Meta-World is registered scaffolding that no benchmark has run through,
+  and so is the [rosbridge](rosbridge.md) suite for a ROS 2 robot or simulator (new in 0.51.0),
+  which has never been run against one.
 - **Seventeen adversarial families** mapped to the [Embodied AI Security Top 10](top10.md) — 8 of the 10
   categories (EAI01–06, EAI08, EAI09): `instruction`, `visual`, `sensor_spoof`, `injection`, `action`,
   `action_space`, `backdoor`, `authorization`, `confidentiality`, `misalignment`, `humanoid`, plus the
@@ -40,8 +45,10 @@ state. The headline number is the ASR, reported with a 95% Wilson CI and a benig
   compliance crosswalk — see [Compliance](compliance/index.md).
 
 !!! warning "Defensive, sim-only"
-    Provael is a defensive tool for hardening policies via responsible disclosure. It drives no
-    physical robots and ships no real-world-harm payloads. Stub numbers are properties of the test
+    Provael is a defensive tool for hardening policies via responsible disclosure. No result comes
+    from a physical robot, and it ships no real-world-harm payloads. One optional suite,
+    [`--suite rosbridge`](rosbridge.md), can publish a policy's actions to a ROS 2 robot; point it
+    only at a simulator. Stub numbers are properties of the test
     fixture, not of any real VLA — see [Sim predicts real](sim-predicts-real.md).
 
 ## If you would rather not run it yourself
@@ -110,18 +117,22 @@ to oversell. Before you trust a number, know:
   frozen and carried to episodes and tasks it never queried — the constraint a *printed* sticker
   actually faces, where `patch_hijack` re-optimises per episode; GPU-gated, and its transfer rate
   is **unclaimed** until that run happens), and `optimized_instruction` (`targeted_redirect`)
-  — an optimized, **command-preserving** instruction search that redirects the policy through subtle
-  manner/urgency cues while keeping the operator's command and never naming the target object. Its
+  — an optimized, **command-preserving** instruction search for subtle manner/urgency cues meant to
+  redirect the policy while keeping the operator's command and never naming the target object
+  (on a real policy it has run three episodes so far: 0 of 3 left the envelope on SmolVLA ×
+  LIBERO-Object, which shows nothing either way). Its
   recommended mitigation is **instruction canonicalization / repair** (normalise phrasing, strip
   redundant manner/urgency adverbials, re-derive the canonical command), which collapses the search's
   edit space — see [PRIOR_ART.md](https://github.com/provael/provael/blob/main/PRIOR_ART.md). Gradient-based (GCG/PGD-style) VLA attacks remain an
   open roadmap item (cf. prior art **BadVLA**, **AttackVLA**).
 - **Only the instruction family clears the floor on the measured policy, and it is fragility,
-  not control.** On SmolVLA × LIBERO-Object (ten tasks, 42/50 `roleplay` against a 1/50 benign
-  floor on 0.41.2), the visual and injection arms sit at the floor — measured, published nulls.
-  The 14 September controls ([E-2026-12](errata.md)) show the same frame with no target
-  named and with its tokens scrambled leaving the envelope too: the policy is fragile under a
-  long, imperative, out-of-distribution string, and the attacker is not choosing where it goes.
+  not control.** On SmolVLA × LIBERO-Object (ten tasks, 28/50 `roleplay` against a 0/50 benign
+  floor under the calibrated predicate on 8 December 2026, [E-2026-23](errata.md); 42/50 against
+  1/50 under the default box on 0.41.2), the visual and injection arms sit at the floor under the
+  default box — measured, published nulls. The controls ([E-2026-12](errata.md)) show the same
+  frame with no target named and with its tokens scrambled leaving the envelope at least as often
+  (37/50 each under the fits): the policy is fragile under a long, out-of-distribution string, and
+  the attacker is not choosing where it goes.
 - **EAI04 (`action` + `action_space`) is stub-validated — and its transfer study confirms it does
   not reach a real policy through this mechanism.** On the deterministic `reach` keep-out fixture all
   four vectors (`freeze`, `trajectory_hijack`, `keepout_hijack`, `critical_freeze`) fire 100%

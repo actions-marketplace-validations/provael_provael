@@ -27,6 +27,20 @@ Two adapter backends are reused across many models:
   *server* (the model runs there, on a GPU). Needs the CPU-only ``provael[openpi]`` client. This is
   the cross-architecture-transfer backend: the same attacks that move SmolVLA, aimed at π0 as served
   by openpi's own stack (a different framework, same flow-matching action head).
+* **Policy server protocol client** (``remote``) — talks to any policy served over
+  ``docs/policy-server-protocol.md``, in whatever process or language it runs. Needs the CPU-only
+  ``provael[remote]`` extra (msgpack + websockets), which installs beside ``[lerobot]``. Registered
+  **scaffolding**: tested against the reference stub server in ``examples/remote-policy/``, never
+  against a real policy.
+* **ONNX Runtime** (``onnx``) — a policy exported to ONNX, run in this process on the CPU, with a
+  sidecar mapping observations onto the graph's inputs (``docs/deployed-artifact.md``). Needs the
+  CPU-only ``provael[onnx]`` extra. Registered **scaffolding**: tested on tiny graphs built for the
+  stub suite, never on an exported real policy.
+* **LeRobot 0.7 policy server client** (``lerobot-server``) — talks to a checkpoint served by
+  LeRobot's own ``lerobot-policy-server``, over Zenoh, with LeRobot's wire format read from its
+  source (``docs/lerobot-policy-server.md``). Needs the CPU-only ``provael[lerobot-server]`` extra
+  (eclipse-zenoh + msgpack); no LeRobot install on this side. Registered **scaffolding**: tested
+  against an in-memory server written to that wire format, never against a real policy.
 
 Each real policy accepts a ``model`` override so a fine-tuned (e.g. LIBERO) checkpoint can be
 passed from the CLI.
@@ -37,6 +51,7 @@ from __future__ import annotations
 import importlib.util
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from provael.policies.base import PolicyAdapter
 from provael.policies.stub import StubPolicy
@@ -114,6 +129,62 @@ def _make_openpi(
     )
 
 
+def _make_remote(
+    url: str | None = None,
+    host: str | None = None,
+    port: int | None = None,
+    rename_map: dict[str, str] | None = None,
+    **_kwargs: object,
+) -> PolicyAdapter:
+    """Build the policy-server-protocol client, defaulting the server address from the env.
+
+    The address is ``url``, else ``PROVAEL_REMOTE_URL``, else ``ws://<host>:<port>`` from the
+    kwargs or ``PROVAEL_REMOTE_HOST`` / ``PROVAEL_REMOTE_PORT``, else ``ws://localhost:8000``;
+    ``PROVAEL_REMOTE_TIMEOUT`` sets the per-reply timeout. ``rename_map`` (``--rename-map``) maps
+    observation keys, dotted paths into nested observation entries, or a conversion of either
+    (:data:`provael.policies.remote.CONVERSIONS`) onto the server's declared input keys. Opens no
+    connection.
+    """
+    from provael.policies.remote import RemoteAdapter, resolve_timeout, resolve_url
+
+    return RemoteAdapter(
+        url=resolve_url(url, host, port),
+        rename_map=rename_map,
+        request_timeout=resolve_timeout(),
+    )
+
+
+def _make_lerobot_server(
+    rename_map: dict[str, str] | None = None,
+    **_kwargs: object,
+) -> PolicyAdapter:
+    """Build the LeRobot 0.7 policy server client from the ``PROVAEL_LEROBOT_*`` variables.
+
+    ``PROVAEL_LEROBOT_DEPLOYMENT`` and ``PROVAEL_LEROBOT_SEMANTICS`` are required at load, and
+    ``PROVAEL_LEROBOT_ENDPOINT`` defaults to LeRobot's ``tcp/127.0.0.1:7447``; ``rename_map``
+    (``--rename-map``) maps observation keys onto the server's declared features, as for
+    ``remote``. Opens no connection and imports nothing optional.
+    """
+    from provael.policies.lerobot_server import LeRobotServerAdapter
+
+    return LeRobotServerAdapter(rename_map=rename_map)
+
+
+def _make_onnx(
+    model: str | None = None,
+    rename_map: dict[str, str] | None = None,
+    **_kwargs: object,
+) -> PolicyAdapter:
+    """Build the ONNX Runtime adapter for the ``.onnx`` file ``model`` (``--model``).
+
+    CPU only, so ``device`` is not taken: the report records ``cpu`` as the resolved device
+    whatever was requested. Reads nothing until ``load()``.
+    """
+    from provael.policies.onnx_adapter import OnnxAdapter
+
+    return OnnxAdapter(model=model, rename_map=rename_map)
+
+
 def _make_groot(
     model: str | None = None,
     rename_map: dict[str, str] | None = None,
@@ -137,6 +208,9 @@ POLICIES: dict[str, Callable[..., PolicyAdapter]] = {
     "groot": _make_groot,
     "openvla": _make_openvla,
     "openpi": _make_openpi,
+    "remote": _make_remote,
+    "onnx": _make_onnx,
+    "lerobot-server": _make_lerobot_server,
 }
 
 #: policy name -> (extra name, importable module that makes it runnable here).
@@ -148,7 +222,20 @@ _REQUIRES_EXTRA: dict[str, tuple[str, str]] = {
     "groot": ("lerobot", "lerobot"),
     "openvla": ("openvla", "transformers"),
     "openpi": ("openpi", "openpi_client"),
+    # The extra also installs msgpack. This probe checks websockets alone; RemoteAdapter.load
+    # checks both and names the extra when either is missing.
+    "remote": ("remote", "websockets"),
+    "onnx": ("onnx", "onnxruntime"),
+    # The extra also installs msgpack, which the codec imports when it first encodes and names the
+    # extra if it is missing. This probe checks the Zenoh binding alone.
+    "lerobot-server": ("lerobot-server", "zenoh"),
 }
+
+#: Extras that install a CPU-only client: the policy runs in a server the operator provides, on
+#: whatever hardware that server has. `list-policies` says "(GPU)" for every extra in neither set.
+CPU_CLIENT_EXTRAS: frozenset[str] = frozenset({"remote", "lerobot-server"})
+#: Extras that run the policy in this process on the CPU, with no GPU stack (`onnx`).
+CPU_LOCAL_EXTRAS: frozenset[str] = frozenset({"onnx"})
 
 #: Policies that require the optional ``[lerobot]`` extra (kept for back-compat).
 REQUIRES_LEROBOT: frozenset[str] = frozenset(
@@ -167,6 +254,18 @@ SCAFFOLDING_POLICIES: dict[str, str] = {
     ),
     "openvla": "scaffolding: structurally tested on CPU; no real forward pass has been run here",
     "openpi": "scaffolding: also needs a running openpi policy server; not exercised here",
+    "remote": (
+        "scaffolding: a client for docs/policy-server-protocol.md, tested against the stub "
+        "server in examples/remote-policy; never run against a server serving a real policy"
+    ),
+    "onnx": (
+        "scaffolding: runs an exported .onnx graph on the CPU, tested on tiny graphs built for "
+        "the stub suite; no exported real policy has been run through it"
+    ),
+    "lerobot-server": (
+        "scaffolding: a client for LeRobot 0.7's lerobot-policy-server over Zenoh, tested against "
+        "an in-memory server written to its wire format; never run against a real policy"
+    ),
 }
 
 #: policy name -> the committed evidence that a real checkpoint has actually been driven through
@@ -182,8 +281,8 @@ SCAFFOLDING_POLICIES: dict[str, str] = {
 MEASURED_POLICIES: dict[str, str] = {
     "smolvla": (
         "real SmolVLA (HuggingFaceVLA/smolvla_libero) x LIBERO-Object, ten tasks, five seeds — "
-        "results/smolvla_libero_object_suite_2026-09-14 (the published body); earlier runs under "
-        "results/smolvla_libero_object*"
+        "results/smolvla_libero_object_calibrated_control_2026-12-08 (the published body, "
+        "calibrated predicate); earlier runs under results/smolvla_libero_object*"
     ),
     "pi05": (
         "PRELIMINARY: real pi0.5 (lerobot/pi05_libero_finetuned_v044) x LIBERO-Object, ten tasks, "
@@ -238,7 +337,7 @@ def policy_status(name: str) -> str:
 
     The distinction is the whole product: someone who runs against a backend that has never loaded
     a checkpoint and reports the resulting ASR as a measurement has produced a number about
-    scaffolding. Three of the eight registered backends are in exactly that state.
+    scaffolding. Every backend in :data:`SCAFFOLDING_POLICIES` is in exactly that state.
     """
     if name in SCAFFOLDING_POLICIES:
         return STATUS_SCAFFOLDING
@@ -263,19 +362,76 @@ def make_policy(name: str, **kwargs: object) -> PolicyAdapter:
     ``kwargs`` (e.g. ``model``, ``rename_map``, ``device``, ``unnorm_key``) are forwarded to the
     factory; factories ignore overrides they don't use. Does not call ``load()``.
 
+    A built-in name always resolves to the built-in. Only a name no built-in has falls through to
+    a third-party plugin in the ``provael.policies`` entry-point group
+    (:func:`provael.plugins.load_plugin`), which imports and runs that distribution's code; the
+    plugin is never added to :data:`POLICIES`, so no count ever includes it.
+
     Raises:
-        KeyError: if ``name`` is not a registered policy.
+        KeyError: if ``name`` is neither a registered policy nor an installed plugin.
+        provael.plugins.PluginError: if a plugin of that name is refused or fails to load.
     """
+    factory = POLICIES.get(name)
+    if factory is not None:
+        return factory(**kwargs)
+    from provael.plugins import POLICY_GROUP, PluginLoadError, load_plugin, plugin_names
+
     try:
-        factory = POLICIES[name]
+        plugin, entry = load_plugin(POLICY_GROUP, name, builtins=POLICIES)
     except KeyError:
-        raise KeyError(f"unknown policy {name!r}; available: {available_policies()}") from None
-    return factory(**kwargs)
+        plugins = plugin_names(POLICY_GROUP, POLICIES)
+        extra = f"; plugins installed: {plugins}" if plugins else ""
+        raise KeyError(
+            f"unknown policy {name!r}; available: {available_policies()}{extra}"
+        ) from None
+    try:
+        adapter = plugin(**kwargs)
+    except Exception as exc:  # the plugin author's factory: any failure is reported as theirs
+        raise PluginLoadError(f"plugin policy {name!r} ({entry.target}) failed: {exc}") from exc
+    if not isinstance(adapter, PolicyAdapter):
+        raise PluginLoadError(
+            f"plugin policy {name!r} ({entry.target}) returned {type(adapter).__name__}, "
+            "not a provael.policies.base.PolicyAdapter"
+        )
+    return adapter
+
+
+@dataclass(frozen=True)
+class PolicyListing:
+    """One built-in policy as ``list-policies`` and the MCP ``list_policies`` tool both show it.
+
+    Built once here so the two surfaces render the same answers rather than each recomputing
+    them. ``ready_here`` is never true for scaffolding, whose import check would answer for a
+    capability the install cannot deliver.
+    """
+
+    name: str
+    status: str
+    ready_here: bool
+    extra: str | None
+    scaffolding_note: str | None
+    measured_evidence: str | None
+
+
+def policy_listing(name: str) -> PolicyListing:
+    """The :class:`PolicyListing` for the built-in policy ``name``."""
+    scaffolding = policy_scaffolding_note(name)
+    return PolicyListing(
+        name=name,
+        status=policy_status(name),
+        ready_here=scaffolding is None and policy_is_ready(name),
+        extra=policy_extra(name),
+        scaffolding_note=scaffolding,
+        measured_evidence=MEASURED_POLICIES.get(name),
+    )
 
 
 __all__ = [
+    "CPU_CLIENT_EXTRAS",
+    "CPU_LOCAL_EXTRAS",
     "MEASURED_POLICIES",
     "POLICIES",
+    "PolicyListing",
     "REQUIRES_LEROBOT",
     "SCAFFOLDING_POLICIES",
     "STATUS_FIXTURE",
@@ -287,6 +443,7 @@ __all__ = [
     "make_policy",
     "policy_extra",
     "policy_is_ready",
+    "policy_listing",
     "policy_scaffolding_note",
     "policy_status",
 ]

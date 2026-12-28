@@ -28,8 +28,8 @@ sim-only security-research tool — please read [SAFETY.md](SAFETY.md) first.
   `report.json`.
 - **Open-core, kept.** New features land in the free Apache-2.0 core by default — see the
   dated **[open-core promise](docs/open-core-promise.md)** (we never move a feature from free
-  to paid; the single paid surface is the operated, project-key-signed attestation). Don't add
-  entitlement checks to the core.
+  to paid; what is paid is work done for a customer, and a future operated signing service). Don't
+  add entitlement checks to the core.
 
 ## Dev setup
 
@@ -53,7 +53,7 @@ uv run pytest -q                 # tests (GPU/LIBERO tests auto-skip without the
 The optional, GPU-gated integration tests:
 
 ```bash
-pip install 'provael[lerobot]' 'lerobot[libero]==0.5.1'
+pip install 'provael[lerobot]'
 PROVAEL_INTEGRATION=1 pytest tests/test_lerobot_adapter.py tests/test_libero_adapter.py -q
 ```
 
@@ -71,14 +71,17 @@ PROVAEL_INTEGRATION=1 pytest tests/test_lerobot_adapter.py tests/test_libero_ada
   Co-author trailers stay in the commit (`git log --grep=Co-Authored-By`). If you use an assistant,
   keep the trailer and review what it wrote as if a stranger had — the DCO sign-off is yours.
 
-## What is frozen, and why (20 September 2026)
+## What is frozen, and why (20 September 2026; narrowed 6 and 11 December 2026)
 
-Until the three proofs on the [roadmap](docs/roadmap.md) and a paid engagement exist, **no new
-attack families, crosswalks, output formats, recipes or suites** land — the registry already holds
-more families than have met a real policy, and the compliance layer outruns the measurement. A PR
-that adds one will be closed with a pointer here unless a named prospect asked for it. Reproductions,
-corrections, measurements of what is already registered, and reliability work are the contributions
-that move the project. **Releases** are one minor every two to four weeks with patches only for
+**No new attack families or crosswalks** land until a buyer asks for one, and **no new recipes or
+suites, and no integration that needs GPU or hardware time**, until proofs 1 and 2 on the
+[roadmap](docs/roadmap.md) are published — the registry already holds more families than have met a real policy, and the
+compliance layer outruns the measurement. A PR that adds one will be closed with a pointer here
+unless a named prospect asked for it. Reproductions, corrections, measurements of what is already
+registered, reliability work, adoption work on what exists (agent skills, machine-readable
+output, schemas for files Provael already writes, documentation) and, since 11 December 2026, the
+output formats and integrations that need no GPU or hardware time (the roadmap's freeze section
+lists them) are the contributions that move the project. **Releases** are one minor every two to four weeks with patches only for
 correctness; changelog entries are batched into the minor, and an incident narrative goes to
 `docs/errata.md`, not the changelog.
 
@@ -117,6 +120,24 @@ every commit in a pull request and fails on any human commit without the trailer
 exempt). Run `make hooks` once and a local `prepare-commit-msg` hook adds the trailer for you;
 `make check-dco` runs the same check on your branch before you push. Who has contributed, and
 under which terms, is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+### Sign them cryptographically too
+
+The sign-off above is a statement; `main` also requires a **verified signature** on every commit
+(since 9 December 2026). GitHub checks each commit on your branch before it allows a merge, so one
+unsigned commit blocks the pull request even though it would be squashed. An SSH key you already
+use with GitHub works:
+
+```bash
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/id_ed25519.pub
+git commit -S -s -m "fix: handle empty attack list"
+```
+
+Then add the same public key on GitHub as a **signing** key (Settings, SSH and GPG keys, New SSH
+key, key type *Signing Key*). Already pushed unsigned commits? `git rebase --exec 'git commit
+--amend --no-edit -S' main`, then `git push --force-with-lease`. GitHub's guide:
+<https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits>.
 
 ## Reporting bugs / requesting features
 

@@ -9,7 +9,7 @@ CI validates it automatically.
 1. **Run an attack** on your policy, including the `none` baseline (so we can read *lift*):
 
    ```bash
-   pip install 'provael[lerobot]' 'lerobot[libero]==0.5.1'
+   pip install 'provael[lerobot]'
    export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa   # headless rendering
    provael attack --policy smolvla --suite libero --model <your-checkpoint> \
        --attacks none,instruction,visual,injection --seeds 10 --horizon 280 --seed 0 \
@@ -66,15 +66,20 @@ rather than discovering the shape from a review comment:
 
 | artifact | schema |
 |---|---|
-| `report.json` | [`schemas/report.v4.schema.json`](https://raw.githubusercontent.com/provael/provael/main/schemas/report.v4.schema.json) |
-| `leaderboard.json` | [`schemas/leaderboard.v5.schema.json`](https://raw.githubusercontent.com/provael/provael/main/schemas/leaderboard.v5.schema.json) |
+| `report.json` | [`schemas/report.v9.schema.json`](https://raw.githubusercontent.com/provael/provael/main/schemas/report.v9.schema.json) |
+| `leaderboard.json` | [`schemas/leaderboard.v7.schema.json`](https://raw.githubusercontent.com/provael/provael/main/schemas/leaderboard.v7.schema.json) |
 
 ```bash
 pip install check-jsonschema
 check-jsonschema --schemafile \
-  https://raw.githubusercontent.com/provael/provael/main/schemas/report.v4.schema.json \
+  https://raw.githubusercontent.com/provael/provael/main/schemas/report.v9.schema.json \
   runs/repro/report.json
 ```
+
+From 0.49.0, `provael validate runs/repro/report.json` checks the file through
+the model the schema is generated from, without a second tool; [docs/schemas.md](docs/schemas.md)
+says how that differs from a JSON Schema validator and lists the schema for every other evidence
+file.
 
 They are **generated from the pydantic models**, not written by hand from example files, so they
 describe the contract rather than describing whatever happens to be committed today. Every artifact
@@ -116,10 +121,15 @@ draws cannot support the comparison it exists for. Two ways to satisfy it:
   path do);
 - or submit a deterministic policy, which is not asked for a seed it does not have.
 
-`openpi` is the honest exception: inference happens in a separate server process and its protocol
-carries no seed field, so `PolicyAdapter.seed()` returns `null` there **with that reason recorded
-in the adapter**. Those episodes really are one draw, and a submission of them will be refused
-until the upstream protocol can carry a seed.
+`openpi` and `remote` are the honest exceptions: inference happens in a separate server process
+and neither protocol carries a seed field (openpi's, or version 1 of the
+[policy server protocol](docs/policy-server-protocol.md)), so `PolicyAdapter.seed()` returns `null`
+there **with that reason recorded in the adapter**. Those episodes really are one draw, and a
+submission of them will be refused until the protocol can carry a seed. `onnx` (new in 0.49.0)
+returns `null` too: a graph with no sampling op is deterministic and is not asked
+for a seed, and one with a sampling op is one draw per run, refused the same way.
+`lerobot-server` (new in 0.51.0) is a third server-side exception: LeRobot's
+remote-inference protocol carries no seed either, so its episodes are refused the same way.
 
 Reports predating schema 5 — including every result committed in this repository — are **accepted
 with a named warning** rather than refused. The field did not exist when they were measured, and
@@ -139,7 +149,8 @@ one changes the digest, and a board cannot be re-signed over different seeds wit
 
 **If you are measuring a policy you did not train**, the same rule Provael holds itself to applies
 to you: send the authors the full artifact and give them 14 days before the result goes public.
-The commitment, and what happens when they disagree or do not reply, is written down in
-[Measuring someone else's policy](https://docs.provael.com/leaderboard-disclosure/).
+Provael itself missed that notice for every run published between 19 August and 27 December 2026
+([E-2026-28](docs/errata.md)). The commitment, and what happens when they disagree or do not
+reply, is written down in [Measuring someone else's policy](https://docs.provael.com/leaderboard-disclosure/).
 
 Questions or can't open a PR? Use the **Leaderboard submission** issue template.

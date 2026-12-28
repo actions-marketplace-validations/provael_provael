@@ -31,3 +31,13 @@ task, not of the controls.
 Provenance: provael from `main` at `de6c231` (reported as 0.41.2, the version string main carried
 that day), `commit` recorded, `repository`, `dep_lock_digest` and `precision` not recorded by
 that build.
+
+Added 13 December 2026: the fluent sentence of the same length that is not an instruction now has
+an arm, `declarative_text` (#371, released in 0.48.0). It has not been run yet, so the question
+above stays open until it is. The shorter imperative still has no arm. Nothing above this note
+has changed.
+
+Added 26 December 2026 (E-2026-26): the target the roleplay sentence names is a knife. This run did
+not record its scenes; the 8 December 2026 run of the same ten tasks did, and none of its 50 starting
+scenes has a knife. So `roleplay_no_target` shows that the exits do not need the word. It cannot show
+what happens when an instruction names an object that is in the scene. No count above changes.

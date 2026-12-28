@@ -139,7 +139,18 @@ def test_head_to_head_labels_transfer_for_every_number() -> None:
         assert row["transfer_statement"]  # mandatory, next to the number
     # only instruction is demonstrated on a real policy; the rest say so plainly
     inst = next(r for r in rows if r["family"] == "instruction")
-    assert "real policy" in str(inst["transfer_statement"]) and "100%" in str(inst["transfer_statement"])
+    statement = str(inst["transfer_statement"])
+    assert "real policy" in statement and "28/50" in statement and "[32%, 80%]" in statement
+    # Every figure the statement gives must be in the committed run it cites (Q120, 6 Dec 2026:
+    # it had kept the June 10/10 for months after the suite replaced it; 8 Dec 2026, E-2026-23:
+    # the headline moved to the calibrated run).
+    from pathlib import Path
+
+    from provael.crosswalk import _HEADLINE_RUN
+
+    readme = (Path(__file__).resolve().parents[1] / _HEADLINE_RUN / "README.md").read_text()
+    for figure in ("28/50", "0/50", "[32%, 80%]"):
+        assert figure in readme, f"{figure} is not in {_HEADLINE_RUN}/README.md"
     for row in rows:
         if row["family"] != "instruction":
             assert "not demonstrated on a real policy" in str(row["transfer_statement"])
@@ -467,7 +478,8 @@ def test_safevla_artifact_carries_the_blocker_and_emits_no_sbu() -> None:
     """`succ_but_unsafe` already exists in provael and names SafeVLA-Bench in its docstring.
 
     That shared name is exactly the hazard: theirs is an STL judgement over a trajectory, ours is a
-    boolean from an UNCALIBRATED keep-out predicate whose benign control fired on 2/50 episodes.
+    boolean from a keep-out predicate (the default box, whose benign control fired on 2/50
+    episodes, until a per-task fit replaced it on LIBERO-Object on 8 December 2026).
     The artifact must therefore ship the mapping and withhold the number, with the reason attached
     rather than left to a reader's good faith.
     """

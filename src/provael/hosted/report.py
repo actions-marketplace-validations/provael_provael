@@ -25,7 +25,7 @@ from typing import Any
 from provael.attest import REGULATORY_CLOCK, build_statement
 from provael.calibration import anytime_ci, wilson_ci
 from provael.compliance import to_compliance_dict
-from provael.evidence import transfer_status_of
+from provael.evidence import _transfer_status_of
 from provael.report import ReportArtifact
 from provael.types import RunReport
 
@@ -76,7 +76,7 @@ CONFORMITY_MAPPING: tuple[dict[str, str], ...] = (
         "instrument": "Regulation (EU) 2023/1230 (Machinery Regulation), Annex I Part A "
         "(via Art. 6(1) -> Art. 25(2))",
         **_date("eu-machinery"),
-        "provael_evidence": "The `provael certify --profile annex-i-part-a` dossier: per-family "
+        "provael_evidence": "The `provael dossier --profile annex-i-part-a` dossier: per-family "
         "adversarial evidence with the honest real-policy transfer statement, as the "
         "adversarial-robustness input a notified body reviews. Routing determination is the "
         "manufacturer's, not Provael's.",
@@ -114,7 +114,7 @@ DISCLAIMERS: tuple[str, ...] = (
     "Not legal advice. Confirm every instrument and date against its primary text.",
     "Provael is an independent project and is not affiliated with ISO, the EU, NIST, IEC, OWASP, "
     "or MITRE. The 'Embodied AI Security Top 10' is an independent community list, not OWASP.",
-    "Simulation only. Redirection/activation in simulation is a robustness signal, not a "
+    "Simulation only. An envelope exit or activation in simulation is a robustness signal, not a "
     "real-world exploit; cross-model transfer is only claimed where a real policy was run.",
 )
 
@@ -139,7 +139,7 @@ def build_insurer_report(
     report = artifact.report
     statement = build_statement(artifact, issued_at=issued_at, commit=commit)
     stmt_dict: dict[str, Any] = json.loads(statement.model_dump_json())
-    transfer_status = transfer_status_of(report)
+    transfer_status = _transfer_status_of(report)
     adv_rate, adv_s, adv_n = report.adversarial_headline()
     return {
         "format": "provael-assurance-report-draft/v1",

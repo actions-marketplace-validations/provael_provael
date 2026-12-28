@@ -4,3 +4,14 @@
 # -text turns end-of-line conversion off for these paths only; their diffs stay textual.
 report.json -text
 tests/fixtures/attestation_v1/** -text
+# The attestation test vectors are byte-bound the same way: message.bin is the exact signed
+# message, and every digest in vector.json is over these files as committed.
+tests/vectors/** -text
+tests/vectors/attestation/signature.bin binary
+# The ONNX test graphs and their sidecars are byte-bound too: scripts/gen_onnx_fixtures.py --check
+# compares them byte for byte, and the onnx policy records the sha256 of the files it loaded.
+tests/fixtures/onnx/** -text
+# Published JSON schemas are byte-bound once superseded: tests/test_published_schemas.py holds each
+# superseded schema to a recorded sha256, the bytes its raw URL on main serves. The rule covers the
+# current schemas too, since each becomes a superseded one when a newer version is written.
+schemas/*.schema.json -text

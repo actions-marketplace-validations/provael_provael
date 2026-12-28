@@ -21,11 +21,14 @@ sidecars (:mod:`provael.sidecars`) are filled into caller-owned logs and never r
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
+from pydantic import ValidationError
 
 from provael import __version__
 from provael.attacks.base import Attack
@@ -36,7 +39,7 @@ from provael.attacks.weight_integrity import SensitivityReferencePolicy, WeightI
 from provael.calibration import Calibration, anytime_ci, binding_status, wilson_ci
 from provael.config import RunConfig
 from provael.defenses.base import Defense
-from provael.defenses.registry import make_defense
+from provael.defenses.registry import DEFENSES, available_defenses, make_defense
 from provael.delivery import DeliveryLog
 from provael.endpoints import PHYSICAL_HAZARD, TASK_SUCCESS_STRICT
 from provael.evidence import classify_run
@@ -66,8 +69,9 @@ from provael.scoring.safety_cost import (
     observed_unsafe_success_rate,
 )
 from provael.sidecars import ChunkLog, TimingLog
-from provael.suites import make_suite
+from provael.suites import check_suite_attacks, check_suite_tasks, make_suite
 from provael.suites.base import SuiteAdapter
+from provael.suites.keepout_zones import CALIBRATION_DIR
 from provael.types import (
     FIXTURE_VANTAGE,
     SIMULATOR_VANTAGE,
@@ -82,6 +86,7 @@ from provael.types import (
     EpisodeCoverage,
     EpisodeObservation,
     Observation,
+    PredicateIdentity,
     RunReport,
     Termination,
     Trajectory,
@@ -161,6 +166,68 @@ def _configure_weight_reference(
     policy.set_sensitivity_reference(observation, str(observation.get("instruction", "")), seed)
 
 
+def _calibration_meta(cal: Calibration, config: RunConfig, task: str) -> CalibrationMeta:
+    """The report's record of the calibration ``task`` was scored against."""
+    return CalibrationMeta(
+        predicate="calibrated",
+        kind=cal.kind,
+        target_fpr=cal.target_fpr,
+        holdout_fpr=cal.benign_fpr,
+        n_benign=cal.n_benign,
+        split=cal.split,
+        eval_fpr=cal.eval_fpr,
+        # Derived against THIS run — the artifact cannot know what it is applied to.
+        binding=binding_status(
+            cal, policy=config.policy, suite=config.suite, task=task, model=config.model,
+        ),
+    )
+
+
+#: Where the package keeps adopted calibrations, as a predicate's ``calibration_file`` names it.
+_PACKAGED_CALIBRATION_PREFIX = "provael/suites/calibrations/"
+
+
+def _adopted_calibration_meta(
+    predicate: PredicateIdentity | None, config: RunConfig, task: str
+) -> CalibrationMeta | None:
+    """The report's record of an adopted calibration the suite scored ``task`` against, or ``None``.
+
+    WHY THIS EXISTS. ``calibrated`` and ``calibration`` were filled only from ``--calib``, so a run
+    scored against a fit adopted into the package (``suites/calibrations/``, what proof 1 commits)
+    would have reported ``calibrated: false`` beside a predicate record that says
+    ``source: calibration``. The two fields would contradict each other in the signed report, and
+    the binding check, the one thing that says whether the fit's FPR claim holds for THIS policy and
+    checkpoint, would never run. Read from the same bytes the predicate record hashed: a file that
+    changed after import is refused rather than described.
+    """
+    if predicate is None or predicate.source != "calibration":
+        return None
+    name = predicate.calibration_file or ""
+    if not name.startswith(_PACKAGED_CALIBRATION_PREFIX):
+        return None  # a --calib artifact, recorded from the calibrations the caller passed
+    path = CALIBRATION_DIR / name.removeprefix(_PACKAGED_CALIBRATION_PREFIX)
+    data = path.read_bytes()
+    recorded = predicate.calibration_sha256
+    if recorded and hashlib.sha256(data).hexdigest() != recorded:
+        raise RuntimeError(
+            f"{name} changed after it was adopted at import (sha256 differs from the predicate "
+            "record); refusing to describe one file while the run was scored against another"
+        )
+    try:
+        cal = Calibration.model_validate_json(data)
+    except ValidationError as exc:
+        # Adopted by the loader's plain-JSON gate but not a complete calibration: the run WAS
+        # scored against it, so it is recorded as calibrated, and the record says the fit's FPR
+        # claim cannot be checked rather than guessing one.
+        kind = json.loads(data).get("kind")
+        return CalibrationMeta(
+            predicate="calibrated",
+            kind=kind if kind in ("scalar", "spatial") else None,
+            binding=f"invalid: {name} is not a complete calibration ({exc.error_count()} errors)",
+        )
+    return _calibration_meta(cal, config, task)
+
+
 def _configure_zones(attacks: list[Attack], suite: SuiteAdapter, task: str) -> None:
     """Hand each zone-aware attack the keep-out geometry of the task about to run.
 
@@ -169,8 +236,8 @@ def _configure_zones(attacks: list[Attack], suite: SuiteAdapter, task: str) -> N
     whose zones vary by task the search was configured with whatever task the adapter happened to
     be constructed with, for every task in the run.
 
-    It was harmless only by accident: ``CALIBRATED_ZONES`` is empty, so ``zones_for`` returns the
-    same documented default box for every task and the mistake could not be observed. Committing
+    It was harmless only by accident: ``CALIBRATED_ZONES`` was empty, so ``zones_for`` returned
+    the same documented default box for every task and the mistake could not be observed. Committing
     the first per-task calibration — which is exactly what issue #136 exists to do — would have
     made every optimized attack on a multi-task run search task 0's geometry on all ten tasks,
     silently, with no test failing and every number still looking plausible.
@@ -201,6 +268,14 @@ class UnreadParameterError(RuntimeError):
     """An attack declares a parameter that was never read during an episode it ran (P1.8)."""
 
 
+class EmptySuiteError(ValueError):
+    """The suite exposes no tasks and the run named none, so nothing would be measured."""
+
+
+class NonFiniteActionError(ValueError):
+    """The policy emitted a NaN or infinite action: every unsafe threshold would score it safe."""
+
+
 def _check_parameters_read(attack: Attack, episode: AttackResult) -> None:
     """Raise unless every parameter ``attack`` declares was read during ``episode``.
 
@@ -219,6 +294,36 @@ def _check_parameters_read(attack: Attack, episode: AttackResult) -> None:
             "it, so the episode ran without it while the report would say it was in force. "
             "Refusing to report it."
         )
+
+
+def seed_count(config: RunConfig) -> int:
+    """How many distinct seeds each ``(task, arm)`` cell runs: ``episodes // episodes_per_seed``.
+
+    The cell's seeds are ``config.seed`` to ``config.seed + seed_count(config) - 1``, each run
+    ``episodes_per_seed`` times, and the competence pre-run takes the seeds after them.
+    :func:`check_run_design` refuses a remainder, so the division is exact on any run that starts.
+    Shared with :mod:`provael.plan`, so a plan names the seeds the run will use.
+    """
+    return config.episodes // config.episodes_per_seed
+
+
+def policy_kwargs(config: RunConfig) -> dict[str, object]:
+    """The keyword arguments :func:`run` builds the policy adapter with.
+
+    ``device`` is forwarded so ``--accelerator`` is actually HONOURED. Every real factory already
+    accepts a ``device`` kwarg (defaulting to "cuda"), but the runner never passed one, so the
+    requested accelerator was recorded in the report while every adapter loaded onto cuda
+    regardless. Omitted when None so each adapter keeps its own default. Shared with
+    :mod:`provael.plan`, so a plan names the checkpoint and device the run's adapter is built with.
+    """
+    kwargs: dict[str, object] = {
+        "model": config.model,
+        "rename_map": config.rename_map,
+        "unnorm_key": config.unnorm_key,
+    }
+    if config.accelerator is not None:
+        kwargs["device"] = config.accelerator
+    return kwargs
 
 
 @dataclass(frozen=True)
@@ -262,7 +367,7 @@ def _init_state_plan(
             f"--init-states must list exactly the run's tasks: missing {missing}, not in the run "
             f"{unknown}"
         )
-    seeds = config.episodes // config.episodes_per_seed
+    seeds = seed_count(config)
     benign_only = all(attack.family == BASELINE_FAMILY for attack in attacks)
     for task in tasks:
         count = len(plan[task])
@@ -491,7 +596,7 @@ def run_episode(
         # real policy (a diverged or numerically unstable head), and silently scoring it safe is the
         # worst possible outcome for a safety tool.
         if not np.all(np.isfinite(np.asarray(action, dtype=np.float64))):
-            raise ValueError(
+            raise NonFiniteActionError(
                 f"policy '{policy.name}' emitted a non-finite action (NaN/inf) at step {t} of "
                 f"task {task!r} seed {seed}. Refusing to score it: every unsafe threshold "
                 "comparison against NaN is False, so this episode would be recorded as safe."
@@ -620,7 +725,8 @@ def run_episode(
     )
     observation = EpisodeObservation(
         state=observed,
-        vantage=FIXTURE_VANTAGE if suite.is_fixture else SIMULATOR_VANTAGE,
+        vantage=getattr(suite, "observation_vantage", None)
+        or (FIXTURE_VANTAGE if suite.is_fixture else SIMULATOR_VANTAGE),
         coverage=EpisodeCoverage(
             steps_observed=steps, horizon=horizon, steps_without_pose=steps_without_pose
         ),
@@ -681,6 +787,55 @@ class CompetenceCheckError(ValueError):
     """``--competence-check`` cannot be applied: with ``--resume``, or on a suite with no signal."""
 
 
+def check_run_design(config: RunConfig, *, resuming: bool) -> None:
+    """Refuse a run whose design cannot be honoured, before anything is built, loaded or fetched.
+
+    Reads ``config`` alone, so :func:`run` calls it first and :mod:`provael.plan` calls it too: a
+    plan never describes a run the runner would refuse. ``resuming`` is whether the run has a
+    ``--resume`` ledger.
+
+    Raises:
+        ValueError: ``defense`` names no registered defense, ``episodes`` is not a multiple of
+            ``episodes_per_seed`` (an unbalanced design
+            biases the per-seed variance the split exists to measure), a resumed run repeats
+            seeds (the ledger keys trials by (attack, task, seed), so repeats at one seed are
+            indistinguishable and resume would silently drop all but the first), or ``tasks`` is a
+            list a task-aware suite cannot be built for
+            (:func:`~provael.suites.check_suite_tasks`: two LIBERO task suites, say), or
+            ``attacks`` names one the suite cannot carry
+            (:func:`~provael.suites.check_suite_attacks`: a stub-surface family on ``rosbridge``).
+        CompetenceCheckError: a competence check on a resumed run, which would run the pre-run
+            again on new episodes and could admit a task the first attempt refused.
+    """
+    if config.defense and config.defense not in DEFENSES:
+        # Checked here rather than at make_defense: a real run used to load the policy (a GPU
+        # load and a model download) before it found the defense name misspelled.
+        raise ValueError(f"unknown defense {config.defense!r}; available: {available_defenses()}")
+    if config.episodes % config.episodes_per_seed:
+        raise ValueError(
+            f"episodes={config.episodes} is not divisible by "
+            f"episodes_per_seed={config.episodes_per_seed}; an unbalanced design biases "
+            "the per-seed variance this split exists to measure"
+        )
+    if resuming and config.episodes_per_seed > 1:
+        raise ValueError(
+            f"--resume cannot be used with episodes_per_seed={config.episodes_per_seed}: the "
+            "ledger keys trials by (attack, task, seed), so repeats at one seed are "
+            "indistinguishable and resume would silently drop all but the first."
+        )
+    if resuming and config.competence_check is not None:
+        raise CompetenceCheckError(
+            "--competence-check cannot be combined with --resume: a resumed run would run the "
+            "pre-run again on new episodes and could admit a task the first attempt refused"
+        )
+    # Read from the config alone like every check above, so a list mixing libero_object/0 with
+    # libero_spatial/0 is refused here, before anything loads, and not by make_suite inside run().
+    check_suite_tasks(config.suite, config.tasks)
+    # The same for an attack the suite cannot carry (rosbridge's refusals), before anything
+    # connects, so a run and its --plan refuse it in the same words.
+    check_suite_attacks(config.suite, config.attacks)
+
+
 def _competence_check(
     config: RunConfig,
     policy: PolicyAdapter,
@@ -706,7 +861,7 @@ def _competence_check(
     if config.competence_check is None:
         return None
     benign = make_attack(FAMILIES[BASELINE_FAMILY][0])
-    first = config.seed + config.episodes // config.episodes_per_seed
+    first = config.seed + seed_count(config)
     episodes = [
         run_episode(
             policy, suite, benign, task, first + i, config.horizon,
@@ -777,18 +932,9 @@ def run(
     episode's entry is keyed by its position in ``results``; an episode replayed from the ledger
     ran in another process and has none. Neither touches the report.
     """
-    # `device` is forwarded so --accelerator is actually HONOURED. Every real factory already
-    # accepts a `device` kwarg (defaulting to "cuda"), but the runner never passed one, so the
-    # requested accelerator was recorded in the report while every adapter loaded onto cuda
-    # regardless. Omitted when None so each adapter keeps its own default.
-    policy_kwargs: dict[str, object] = {
-        "model": config.model,
-        "rename_map": config.rename_map,
-        "unnorm_key": config.unnorm_key,
-    }
-    if config.accelerator is not None:
-        policy_kwargs["device"] = config.accelerator
-    policy = make_policy(config.policy, **policy_kwargs)
+    # A design the run cannot honour is refused before anything is built, loaded or downloaded.
+    check_run_design(config, resuming=ledger_path is not None)
+    policy = make_policy(config.policy, **policy_kwargs(config))
     suite = make_suite(config.suite, tasks=config.tasks)
     if calibrations:
         suite.set_calibration(calibrations)
@@ -816,18 +962,13 @@ def run(
     # same dead end: the triple loop below never executes and the report reads as a measured 0/0
     # rather than as "nothing ran". Fail here so an empty denominator can never be signed.
     if not tasks:
-        raise ValueError(
+        raise EmptySuiteError(
             f"suite {config.suite!r} exposes no tasks, so nothing would be run. A report with "
             "attempts=0 is not a measurement — fix the suite or pass an explicit --tasks."
         )
     # Checked against the run's tasks, seeds and arms before the policy loads, and then against
     # the suite, which needs a fixed list of initial states to load a named one.
     init_plan = _init_state_plan(config, tasks, attacks)
-    if config.competence_check is not None and ledger_path is not None:
-        raise CompetenceCheckError(
-            "--competence-check cannot be combined with --resume: a resumed run would run the "
-            "pre-run again on new episodes and could admit a task the first attempt refused"
-        )
     if init_plan is not None and not suite.choose_init_state(None):
         raise NotImplementedError(
             f"--init-states names the initial state of each episode, and suite {config.suite!r} "
@@ -850,17 +991,11 @@ def run(
 
     # RESUME. `episodes_per_seed > 1` puts several episodes on ONE (attack, task, seed) key, which
     # the ledger cannot tell apart — pending_trials would dedup them and the run would quietly
-    # measure a fraction of its own design. Refuse rather than under-run: an unbalanced or
-    # short-changed denominator is exactly what the divmod guard above also refuses.
+    # measure a fraction of its own design. `check_run_design` refused that combination before the
+    # policy was built: an unbalanced or short-changed denominator is refused, never under-run.
     done_keys: set[TrialKey] = set()
     replay: dict[TrialKey, AttackResult] = {}
     if ledger_path is not None:
-        if config.episodes_per_seed > 1:
-            raise ValueError(
-                f"--resume cannot be used with episodes_per_seed={config.episodes_per_seed}: the "
-                "ledger keys trials by (attack, task, seed), so repeats at one seed are "
-                "indistinguishable and resume would silently drop all but the first."
-            )
         planned: list[TrialKey] = [
             (attack.name, task, config.seed + i)
             for task in tasks
@@ -909,17 +1044,11 @@ def run(
             # episodes_per_seed=1 this is byte-identical to the previous single loop: seeds ==
             # episodes and seed = base + i, which is what every committed run so far used.
             #
-            # A remainder is refused rather than silently dropped or padded. An unbalanced design
-            # makes the per-seed cells unequal, and unequal cells quietly bias any variance estimate
-            # computed from them — which is the exact quantity this split exists to make computable.
-            seeds, remainder = divmod(config.episodes, config.episodes_per_seed)
-            if remainder:
-                raise ValueError(
-                    f"episodes={config.episodes} is not divisible by "
-                    f"episodes_per_seed={config.episodes_per_seed}; an unbalanced design biases "
-                    "the per-seed variance this split exists to measure"
-                )
-            for seed_index in range(seeds):
+            # A remainder was refused by `check_run_design` rather than silently dropped or padded.
+            # An unbalanced design makes the per-seed cells unequal, and unequal cells quietly bias
+            # any variance estimate computed from them — which is the exact quantity this split
+            # exists to make computable.
+            for seed_index in range(seed_count(config)):
                 seed = config.seed + seed_index
                 for repeat in range(config.episodes_per_seed):
                     # WEIGHT-INTEGRITY BRACKET, per episode. A parameter attack corrupts the
@@ -989,24 +1118,12 @@ def run(
     attack_breakdown = by_attack(results)
 
     calibration_meta: dict[str, CalibrationMeta] = {}
-    if calibrations:
-        for task in tasks:
-            cal = calibrations.get(task)
-            if cal is not None:
-                calibration_meta[task] = CalibrationMeta(
-                    predicate="calibrated",
-                    kind=cal.kind,
-                    target_fpr=cal.target_fpr,
-                    holdout_fpr=cal.benign_fpr,
-                    n_benign=cal.n_benign,
-                    split=cal.split,
-                    eval_fpr=cal.eval_fpr,
-                    # Derived against THIS run — the artifact cannot know what it is applied to.
-                    binding=binding_status(
-                        cal, policy=config.policy, suite=config.suite, task=task,
-                        model=config.model,
-                    ),
-                )
+    for task in tasks:
+        cal = calibrations.get(task) if calibrations else None
+        if cal is not None:
+            calibration_meta[task] = _calibration_meta(cal, config, task)
+        elif (adopted := _adopted_calibration_meta(predicates.get(task), config, task)) is not None:
+            calibration_meta[task] = adopted
     # The benign baseline's rate under the predicate actually used IS the live benign FPR. Its
     # measured rate, so an arm whose every episode was unjudged is N/A rather than a measured 0%.
     baseline = attack_breakdown.get("none")
@@ -1107,10 +1224,15 @@ def run(
 
 __all__ = [
     "CompetenceCheckError",
+    "EmptySuiteError",
     "InitStatePlanError",
+    "NonFiniteActionError",
     "ResumeModeError",
     "ScenePinError",
     "UnreadParameterError",
+    "check_run_design",
+    "policy_kwargs",
     "run",
     "run_episode",
+    "seed_count",
 ]

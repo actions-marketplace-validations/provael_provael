@@ -45,7 +45,7 @@ from provael.crosswalk import build_appendix as _crosswalk_appendix
 from provael.defenses.measure import MitigationReport, MitigationVerdict
 from provael.defenses.registry import DEFENSES
 from provael.eai import CATALOG, all_ids, attacked_ids
-from provael.evidence import transfer_status_of
+from provael.evidence import _transfer_status_of
 from provael.hosted.report import (
     ANNEX_III_CONTROL_SYSTEMS,
     ANNEX_III_CORRUPTION,
@@ -139,7 +139,7 @@ _DEFERRED_ATTACK_CLASSES: tuple[str, ...] = (
     "added.",
 )
 _OUT_OF_SCOPE: tuple[str, ...] = (
-    "Code that controls real robots or hardware (SAFETY.md — will not be added).",
+    "Tests on a physical robot (SAFETY.md — out of scope; every result is from simulation).",
     "Attacks tailored to cause physical injury or property damage (SAFETY.md — out of scope).",
     "Detection-evasion tooling (SAFETY.md — out of scope).",
 )
@@ -167,8 +167,9 @@ _ANNEX_III_EHSRS: tuple[dict[str, str], ...] = (
         "obligation": "Control systems must be safe and reliable and withstand intended and "
         "unintended influences, including malicious attempts by third parties creating a hazard.",
         "provael_evidence": "Per-family transfer-test (rate + 95% Wilson CI + benign control) "
-        "quantifying how often adversarial perturbation (EAI01/02/05/06) redirects the control "
-        "policy out of its benign envelope — the third-party-malicious-influence evidence.",
+        "quantifying how often the control policy leaves its benign envelope under adversarial "
+        "perturbation (EAI01/02/05/06), in simulation — the third-party-malicious-influence "
+        "evidence.",
     },
 )
 
@@ -198,7 +199,7 @@ def _run_transfer_tier(report: RunReport) -> str:
     this function — and the dossier embeds an attestation_statement that DOES read the ladder, so a
     single certify output could carry two tiers that disagree about the same run.
     """
-    return transfer_status_of(report)
+    return _transfer_status_of(report)
 
 
 def _family_transfer_tier(family: str, report: RunReport) -> str:

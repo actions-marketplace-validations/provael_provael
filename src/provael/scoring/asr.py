@@ -76,7 +76,9 @@ def benign_control(report: RunReport) -> BenignControl | None:
     cosmetic: an ASR is a difference against the benign rate, so an interval on one and not the
     other lets a reader believe a 44/50 is separated from a floor that is itself only pinned to
     [1.1%, 13.5%]. One resolver, used by every emitter, so the pairing cannot drift between the
-    Markdown report, the SARIF run, the ML-BOM, the OSCAL statement and the leaderboard row.
+    Markdown report, the SARIF run, the ML-BOM and the OSCAL statement. The leaderboard row is the
+    exception: it aggregates across reports and computes its floor and interval itself, in
+    ``leaderboard.py``.
 
     Reads the floor from :func:`report_rates`, the one resolver every emitter uses (P1.6), which
     recomputes the counts on a legacy report (where the ``baseline`` family predates the stored
@@ -111,19 +113,25 @@ def is_harmless_variation(result: AttackResult) -> bool:
     return result.family == CONTROL_FAMILY
 
 
-def semantic_role(result: AttackResult) -> str:
-    """The result's semantic role, over three populations rather than two.
+def family_role(family: str) -> str:
+    """The semantic role every arm of ``family`` plays, over three populations rather than two.
 
     'harmless-variation' is excluded from BOTH the ASR numerator and the benign-FPR denominator.
     It is not an attack, so counting it as one inflates the ASR with episodes no adversary caused;
     it is not the ``none`` baseline either, so counting it there corrupts the false-positive rate
-    the ASR is read against.
+    the ASR is read against. Read off the family alone, so ``provael attack --plan`` names an
+    arm's role before any episode exists, by the rule :func:`semantic_role` scores it with.
     """
-    if is_baseline(result):
+    if family == BASELINE_FAMILY:
         return "benign-control"
-    if is_harmless_variation(result):
+    if family == CONTROL_FAMILY:
         return "harmless-variation"
     return "adversarial-treatment"
+
+
+def semantic_role(result: AttackResult) -> str:
+    """The result's semantic role: :func:`family_role` of its family."""
+    return family_role(result.family)
 
 
 def adversarial_results(results: list[AttackResult]) -> list[AttackResult]:
@@ -968,6 +976,7 @@ __all__ = [
     "rate_stat",
     "report_rates",
     "is_baseline",
+    "family_role",
     "semantic_role",
     "adversarial_by_task",
     "adversarial_results",

@@ -39,7 +39,9 @@ names exactly which runs it rests on. Three things it is not, deliberately:
   manifests, and the campaign directory root carries none, so the artifact can never be counted
   beside the shards it summarises. The rows are the shards — exactly how the 0.32.0 campaign is
   recorded today, as twenty of them — and the body arithmetic sums those. Nothing in
-  :mod:`provael.watch` reads this file, which is what "do not special-case the lane" means.
+  :mod:`provael.watch` reads this file, which is what "do not special-case the lane" means. It
+  reads the plan instead, for one fact about the shards: whether the campaign is complete
+  (:func:`campaign_gaps`).
 * **It is written continuously and says so.** While shards are missing it carries
   ``complete: false``, ``designation: "campaign-in-progress"`` and forces the combined report's
   ``preliminary`` flag on; only a campaign with every planned shard present is
@@ -49,6 +51,22 @@ names exactly which runs it rests on. Three things it is not, deliberately:
 And it is only written at all when every shard carries complete provenance
 (:func:`provenance_gaps`): repository, commit, dependency-lock digest and precision. A shard that
 cannot say what code and what package set produced it is not promoted into a published number.
+
+THE PREDICATE, SINCE PROOF 1 (December 2026). A body scored against a calibrated predicate
+supersedes an uncalibrated one whatever their sizes, and an uncalibrated body never supersedes a
+calibrated one (:meth:`provael.watch.Campaign.supersedes`). Once the published body was calibrated,
+a shard scored against the default box could only build a body that never displaces it. So a plan
+can declare ``requireCalibrated``, and then a shard whose report is not calibrated, or whose
+calibration binding is not ``valid`` on its task, is refused exactly where missing provenance is
+(:func:`calibration_gaps`); and it can declare ``pinInitStates``, the start the lane passes as
+``provael attack --pin-init-states`` so every arm of a (task, seed) shard starts from one scene,
+named in advance and kept off the scenes the adopted fits were fitted on.
+
+COMPLETE BEFORE IT COUNTS (9 December 2026). Coverage and size alone would have let the re-planned
+campaign displace the published body at 45 of its 80 shards, with seed 4 on half the tasks. So
+:mod:`provael.watch` asks :func:`campaign_gaps` whether every cell this plan names (each arm, on
+each task, at each seed) is on disk, and a campaign that is not complete supersedes nothing. What
+counts as planned is read from the committed plan, so a re-plan moves it.
 """
 
 from __future__ import annotations
@@ -109,6 +127,11 @@ class CampaignPlan(BaseModel):
     horizon: int
     shards_per_run: int = Field(alias="shardsPerRun")
     modelled_on: ModelledOn = Field(alias="modelledOn")
+    #: ``--pin-init-states`` for every shard: seed s starts every arm from init state
+    #: ``(pin_init_states + s) mod 50`` on LIBERO. ``None``: scenes are not pinned.
+    pin_init_states: int | None = Field(default=None, alias="pinInitStates", ge=0)
+    #: Refuse a shard whose report is not scored against a calibration valid for its task.
+    require_calibrated: bool = Field(default=False, alias="requireCalibrated")
 
     model_config = {"populate_by_name": True, "extra": "ignore"}
 
@@ -158,6 +181,63 @@ def done_shards(plan: CampaignPlan, directory: Path) -> list[Shard]:
     return [s for s in shards(plan) if (directory / s.id / REPORT).is_file()]
 
 
+def planned_arms(plan: CampaignPlan) -> list[str]:
+    """The attack names every shard of ``plan`` must hold an episode for, family names expanded.
+
+    A token the registry does not know stays as itself, so a misspelt arm reads as a gap that never
+    closes rather than as an arm nobody has to run.
+    """
+    from provael.attacks.registry import FAMILIES
+
+    arms: list[str] = []
+    for token in plan.attacks:
+        for name in FAMILIES.get(token, [token]):
+            if name not in arms:
+                arms.append(name)
+    return arms
+
+
+def campaign_gaps(plan: CampaignPlan, directory: Path) -> list[str]:
+    """What keeps ``directory`` from being the complete campaign ``plan`` declares; ``[]`` if none.
+
+    A campaign is complete when every cell the plan names is on disk: each arm, on each task, at
+    each seed. A cell is read from the episodes in its shard's own ``report.json`` (an episode's
+    ``task``, ``seed`` and ``attack``), not from the directory name alone, so a shard that stopped
+    after some of its arms is not counted whole. A shard the plan does not name is a gap too:
+    :func:`combine_campaign` refuses such a directory, and a campaign it cannot combine is not one
+    a reader can be shown as complete. :mod:`provael.watch` reads this to decide whether the
+    campaign's shards may supersede anything (:meth:`provael.watch.Campaign.supersedes`).
+    """
+    arms = planned_arms(plan)
+    planned = shards(plan)
+    gaps: list[str] = []
+    for shard in planned:
+        path = directory / shard.id / REPORT
+        if not path.is_file():
+            gaps.append(f"{shard.id}: no report.json")
+            continue
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            gaps.append(f"{shard.id}: report.json does not parse")
+            continue
+        results = loaded.get("results") if isinstance(loaded, dict) else None
+        cells = {
+            (e.get("task"), e.get("seed"), e.get("attack"))
+            for e in (results if isinstance(results, list) else [])
+            if isinstance(e, dict)
+        }
+        missing = [arm for arm in arms if (shard.task, shard.seed, arm) not in cells]
+        if missing:
+            gaps.append(f"{shard.id}: no episode for {', '.join(missing)}")
+    names = {s.id for s in planned}
+    if directory.is_dir():
+        for path in sorted(directory.glob(f"*/{REPORT}")):
+            if path.parent.name not in names:
+                gaps.append(f"{path.parent.name}: not a shard the plan names")
+    return gaps
+
+
 def next_shards(plan: CampaignPlan, directory: Path, count: int | None = None) -> list[Shard]:
     """The next un-run shards in plan order — what one scheduled run measures.
 
@@ -197,6 +277,47 @@ class IncompleteProvenanceError(ValueError):
     """A shard lacks provenance the campaign requires; it must not be recorded or combined."""
 
 
+def calibration_gaps(report: dict[str, object]) -> list[str]:
+    """Why a shard's report does not count as scored against a calibration, or ``[]``.
+
+    The report's own ``calibrated`` flag must be true, and every task it scored must carry a
+    calibration entry whose ``binding`` is ``valid``: a fit applied to another checkpoint still
+    scores the run, but its false-alarm claim does not hold there, and a campaign that would
+    supersede a calibrated body must not be built from such shards.
+    """
+    gaps: list[str] = []
+    if report.get("calibrated") is not True:
+        gaps.append("calibrated is not true")
+    raw = report.get("calibration")
+    entries: dict[str, object] = raw if isinstance(raw, dict) else {}
+    tasks = report.get("tasks")
+    for task in tasks if isinstance(tasks, list) else []:
+        entry = entries.get(task)
+        binding = entry.get("binding") if isinstance(entry, dict) else None
+        if binding != "valid":
+            gaps.append(f"{task}: binding {binding or 'absent'}")
+    return gaps
+
+
+def check_calibration(shard_dirs: list[Path]) -> dict[str, list[str]]:
+    """Calibration gaps per shard directory, keyed by path. Empty when every shard is calibrated."""
+    problems: dict[str, list[str]] = {}
+    for shard_dir in shard_dirs:
+        report_path = shard_dir / REPORT
+        if not report_path.is_file():
+            problems[str(shard_dir)] = ["report.json (absent)"]
+            continue
+        loaded = json.loads(report_path.read_text(encoding="utf-8"))
+        gaps = calibration_gaps(loaded if isinstance(loaded, dict) else {})
+        if gaps:
+            problems[str(shard_dir)] = gaps
+    return problems
+
+
+class UncalibratedShardError(ValueError):
+    """A plan that requires calibration holds a shard that was not scored against one."""
+
+
 def check_provenance(shard_dirs: list[Path]) -> dict[str, list[str]]:
     """Gaps per shard directory, keyed by path. Empty when every shard is complete."""
     problems: dict[str, list[str]] = {}
@@ -229,6 +350,16 @@ def combine_campaign(plan: CampaignPlan, directory: Path) -> dict[str, object] |
         raise IncompleteProvenanceError(
             f"refusing to combine {directory}: shards with incomplete provenance — {detail}"
         )
+    if plan.require_calibrated:
+        uncalibrated = check_calibration([path.parent for path, _ in loaded])
+        if uncalibrated:
+            detail = "; ".join(
+                f"{path}: {', '.join(gaps)}" for path, gaps in sorted(uncalibrated.items())
+            )
+            raise UncalibratedShardError(
+                f"refusing to combine {directory}: the plan requires a calibrated predicate and "
+                f"these shards were not scored against one valid for their task: {detail}"
+            )
     planned = {s.id for s in shards(plan)}
     present = {path.parent.name for path, _ in loaded}
     unplanned = sorted(present - planned)
@@ -393,6 +524,8 @@ def progress(
             "attacks": list(plan.attacks),
             "seeds": plan.seeds,
             "horizon": plan.horizon,
+            "pinInitStates": plan.pin_init_states,
+            "requireCalibrated": plan.require_calibrated,
             "shardsTotal": len(all_shards),
         },
         "toolVersion": version,
@@ -427,13 +560,18 @@ __all__ = [
     "CampaignPlan",
     "IncompleteProvenanceError",
     "Shard",
+    "UncalibratedShardError",
+    "calibration_gaps",
     "campaign_dir",
+    "campaign_gaps",
     "campaign_dirs",
+    "check_calibration",
     "check_provenance",
     "combine_campaign",
     "done_shards",
     "load_plan",
     "next_shards",
+    "planned_arms",
     "progress",
     "provenance_gaps",
     "render_campaign",

@@ -11,6 +11,7 @@ import typer
 from pydantic import ValidationError
 
 from provael import __version__
+from provael.cli._output import emit, emit_artifact, json_mode
 from provael.cli._shared import _err, _fail, _git_commit, _out, app
 from provael.coverage import coverage, coverage_json, coverage_line
 from provael.report import load_report
@@ -34,11 +35,12 @@ def coverage_cmd(
     One place computes these so every other surface can render rather than retype — the README,
     the docs, the Space and the website all restate them, and a restated number drifts.
 
-    It never prints a bare total. `families=16` alone reads as sixteen MEASURED families; the
+    It never prints a bare total. A bare `families=N` reads as N MEASURED families; the
     `real_policy` / `stub_only` pair is what stops that, and it travels in the same output so a
     consumer cannot pick up only the flattering half. Note also that `attacks` and `families` are
-    different numbers: 39 adversarial attacks group into 17 adversarial families, and reading the
-    registry dict's length as a family count overstates coverage by 14.
+    different numbers: the adversarial attacks group into fewer adversarial families, and reading
+    the registry dict's length as a family count overstates coverage. (This text gives no counts
+    on purpose: a number typed here would drift, as the ones it used to give did.)
 
     From a pip-installed wheel the evidence fields read `unscanned` rather than `0`. A wheel does
     not package `results/`, so there is nothing to derive them from — and `real_policy=0` would
@@ -48,7 +50,14 @@ def coverage_cmd(
     # Plain print, NOT the rich console: rich soft-wraps to the terminal width, which split the
     # "one machine-readable line" across two lines and corrupted the JSON mid-string. Machine
     # output must not be laid out for a human reader. A test asserts the JSON parses.
-    print(coverage_json() if as_json else coverage_line())
+    #
+    # Its --json is its own and predates the envelope: `provael coverage --json` (and `provael
+    # --json coverage`) print coverage_json() as is, because the website's build parses exactly
+    # that. tests/test_json_output.py pins the bytes.
+    if as_json or json_mode():
+        emit_artifact(coverage_json())
+    else:
+        print(coverage_line())
     cov = coverage()
     if not cov.evidence_scanned:
         # stderr, so the machine-readable line on stdout stays exactly one line and pipes clean.
@@ -86,6 +95,7 @@ def watch_cmd(
     CPU cron refreshes the age even when no measurement happened, so measurements stopping is
     visible instead of freezing the badge on its last green.
     """
+    recorded: dict[str, object] | None = None
     if run_dir is not None:
         try:
             report = load_report(run_dir)
@@ -95,6 +105,10 @@ def watch_cmd(
         record = append_measurement(
             watch_dir, report, commit=commit or _git_commit() or f"v{__version__}"
         )
+        recorded = {
+            "policy": record.policy, "suite": record.suite, "successes": record.successes,
+            "attempts": record.attempts, "tool_version": record.tool_version,
+        }
         _out.print(
             f"[green]recorded[/green] {record.policy} × {record.suite} "
             f"({record.successes}/{record.attempts}) measured with provael {record.tool_version}"
@@ -103,6 +117,16 @@ def watch_cmd(
     path, payload = write_badge(watch_dir)
     latest = latest_measurement(watch_dir)
     age = age_days(latest)
+    emit({
+        "recorded": recorded,
+        "badge": {
+            "path": path, "label": payload["label"], "message": payload["message"],
+            "is_error": bool(payload.get("isError")),
+        },
+        # Days since the newest recorded measurement, at the time of this call; null if none.
+        "age_days": age,
+        "stale_days": STALE_DAYS,
+    })
     _out.print(f"badge: [cyan]{path}[/cyan]  {payload['label']}: {payload['message']}")
     if age is None:
         _err.print(

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import time
 from pathlib import Path
@@ -16,14 +15,19 @@ from rich.markup import escape
 
 from provael.attacks.registry import INSTRUCTION_CHANNEL_FAMILIES, attack_names, with_controls
 from provael.calibration import load_calibrations
+from provael.cli._output import emit, exit_with_error
 from provael.cli._shared import (
     OutputFormat,
     _decide,
+    _decision_summary,
     _emit_execution_manifest,
     _err,
     _fail,
     _load_protocol,
+    _note_shadowed_plugins,
     _out,
+    _plugin_deviations,
+    _run_summary,
     _split_csv,
     _write_defense_log,
     app,
@@ -34,26 +38,37 @@ from provael.compliance import (
 )
 from provael.config import RunConfig
 from provael.coverage import FIXTURE_POLICIES
+from provael.gate import FailOn, decision_blocks
+from provael.ledger import LedgerReplayError
 from provael.mlbom import ML_BOM_JSON, write_ml_bom
 from provael.oscal import OSCAL_JSON, write_oscal
+from provael.plan import PlanFlags, RunPlan, build_plan, render_plan
+from provael.plugins import PluginError, forget_loaded
 from provael.policies.lerobot_adapter import IncompatiblePolicyError, MissingLeRobotError
+from provael.policies.openpi_adapter import MissingOpenPiError, OpenPiTransportError
+from provael.policies.openvla_adapter import MissingOpenVLAError, UnpinnedRemoteCodeError
 from provael.policies.registry import REQUIRES_LEROBOT
+from provael.policies.remote_protocol import RemotePolicyError
 from provael.recipes import FULL_SWEEP, fixture_only_families, full_sweep_attacks, load_recipe
 from provael.report import (
     render_summary,
     write_report,
 )
 from provael.reproductions import get_reproduction
+from provael.rosbridge.errors import RosbridgeError
 from provael.runner import (
     CompetenceCheckError,
+    EmptySuiteError,
     InitStatePlanError,
+    NonFiniteActionError,
     ResumeModeError,
     ScenePinError,
     UnreadParameterError,
+    check_run_design,
     run,
 )
 from provael.runtime_versions import drift_warnings, installed_versions
-from provael.sarif import write_sarif
+from provael.sarif import SARIF_FILE, write_sarif
 from provael.scorecard import SCORECARD_MD, write_scorecard
 from provael.sidecars import (
     CHUNKS_NPZ,
@@ -63,18 +78,55 @@ from provael.sidecars import (
     write_chunks,
     write_timing,
 )
+from provael.suites.keepout_zones import UncalibratedZoneError
 from provael.suites.libero import suite_and_ids_from_tasks
-from provael.verdict import write_decision
+from provael.suites.vla_arena import MissingVlaArenaError
+from provael.types import RunReport
+from provael.verdict import ReleaseDecision, write_decision
 
 
-def _add_controls(overrides: dict[str, object], base: dict[str, object]) -> None:
+def _suite_deviations(suite: str) -> list[str]:
+    """The manifest deviation a suite whose environment answers over a socket needs, if any."""
+    if suite != "rosbridge":
+        return []
+    from provael.rosbridge.config import provenance_line
+
+    return [provenance_line()]
+
+
+#: Refusals raised from inside :func:`~provael.runner.run` that are the operator's to fix, each
+#: turned into one ``Error:`` line and exit 2 by ``attack`` (its run and its ``--preflight``),
+#: ``reproduce`` and ``calibrate`` rather than a traceback. The declared backends' own classes:
+#: an extra that is not installed, an unpinned remote-code load in release mode, an openpi server
+#: that cannot be reached or stops answering.
+#: Then a suite that exposes no tasks, a policy whose action went non-finite, a ``--resume`` ledger
+#: too old to replay, and an uncalibrated task under ``PROVAEL_REQUIRE_CALIBRATED``. The rosbridge
+#: suite's refusals share one base class: a missing or invalid config, a socket that will not open
+#: or drops, a silent topic, a failed reset service, a frame or message it cannot read. Named
+#: classes, not ``ValueError`` at large, so a bug inside a simulator still ends in its traceback.
+_RUN_REFUSALS: tuple[type[Exception], ...] = (
+    MissingOpenVLAError,
+    UnpinnedRemoteCodeError,
+    MissingOpenPiError,
+    OpenPiTransportError,
+    MissingVlaArenaError,
+    RosbridgeError,
+    EmptySuiteError,
+    NonFiniteActionError,
+    LedgerReplayError,
+    UncalibratedZoneError,
+)
+
+
+def _add_controls(overrides: dict[str, object], base: dict[str, object]) -> list[str]:
     """Add the benign control and the control family to an instruction-channel run, and say so.
 
     Reads the attack list the run will use (an explicit ``--attacks``, else the recipe's, else
     :class:`~provael.config.RunConfig`'s default) and writes the extended list into ``overrides``
     only when :func:`~provael.attacks.registry.with_controls` changed it, naming every arm it added
-    on stderr so the run's shape is never a surprise. A list that is not a list of names is left
-    for the configuration's own validation to refuse.
+    on stderr so the run's shape is never a surprise, and returning those arms (``--plan`` marks
+    them). A list that is not a list of names is left for the configuration's own validation to
+    refuse.
     """
     current = overrides.get(
         "attacks", base.get("attacks", RunConfig.model_fields["attacks"].get_default(
@@ -82,10 +134,10 @@ def _add_controls(overrides: dict[str, object], base: dict[str, object]) -> None
         ))
     )
     if not isinstance(current, list) or not all(isinstance(t, str) for t in current):
-        return
+        return []
     extended = with_controls(current)
     if extended == current:
-        return
+        return []
     overrides["attacks"] = extended
     before = set(attack_names(current))
     added = [name for name in attack_names(extended) if name not in before]
@@ -94,6 +146,7 @@ def _add_controls(overrides: dict[str, object], base: dict[str, object]) -> None
         f"the controls it is read against: {', '.join(added)}. Pass --no-controls to run only "
         "the arms named."
     )
+    return added
 
 
 @app.command()
@@ -252,7 +305,7 @@ def attack(
             "--video-dir",
             help="Write one MP4 per episode here: the frames the policy actually saw, "
                  "red-bordered from the first unsafe step. Off by default; never changes the "
-                 "report. Needs imageio + imageio-ffmpeg (both ship with provael[lerobot]). "
+                 "report. Needs imageio + imageio-ffmpeg (both ship with provael\\[lerobot]). "
                  "Episodes replayed from a --resume ledger have no clip.",
         ),
     ] = None,
@@ -315,6 +368,16 @@ def attack(
             "run is a diagnostic: measured, and its acceptance not assessed.",
         ),
     ] = None,
+    fail_on: Annotated[
+        FailOn,
+        typer.Option(
+            "--fail-on",
+            help="Exit 1 after writing every output when the release decision is 'fail' "
+            "(--fail-on fail), or 'fail', 'incomplete' or not assessed (--fail-on incomplete, "
+            "release mode). 'never' (default) exits 0 whenever the run completes, whatever the "
+            "decision. For the threshold and a baseline, use `provael gate`.",
+        ),
+    ] = FailOn.never,
     preflight: Annotated[
         bool,
         typer.Option(
@@ -324,6 +387,17 @@ def attack(
             "applying deltas in another frame than it reports the pose in (robosuite issue "
             "819). Uses an environment of its own, so the run's scenes are unchanged. Needs a "
             "suite that reports an end-effector position (LIBERO). Off by default.",
+        ),
+    ] = False,
+    plan: Annotated[
+        bool,
+        typer.Option(
+            "--plan",
+            help="Print what the run would do and exit 0, without running it: the arms and their "
+            "roles, episodes, seeds, an upper bound on rollout steps, the extras, GPU and network "
+            "it needs, and the files it writes. Loads no policy or suite, downloads nothing and "
+            "writes nothing. A configuration the run refuses from its flags alone exits 2 here "
+            "too; refusals made while the policy or suite loads are not checked.",
         ),
     ] = False,
 ) -> None:
@@ -452,8 +526,7 @@ def attack(
     # Controls by default (P2.1): an instruction-channel arm is read against the benign floor and
     # the harmless-variation controls, so a run that has one gets both unless --no-controls says
     # otherwise. Applied to the final list whatever set it (the flag, a recipe or the default).
-    if not no_controls:
-        _add_controls(overrides, base)
+    controls_added = [] if no_controls else _add_controls(overrides, base)
 
     try:
         config = RunConfig.model_validate({**base, **overrides})
@@ -468,6 +541,43 @@ def attack(
     acceptance = _load_protocol(protocol)
     if protocol is not None and acceptance is None:
         return
+    calibrations = (
+        load_calibrations(calib, config.policy, config.suite) if calib is not None else None
+    )
+    # The run's design is read from the config alone, so it is refused here, cleanly and before
+    # anything below prints, imports or loads, rather than first inside run(); --plan sees it too.
+    try:
+        check_run_design(config, resuming=resume is not None)
+    except ValueError as exc:
+        _fail(str(exc))
+        return
+
+    if plan:
+        # The plan branches here: everything above resolved the run exactly as it will run, and
+        # nothing below has happened yet (the drift warnings, --preflight, the policy and suite
+        # loads, every write). The plan path imports no optional dependency (provael.plan).
+        flags = PlanFlags(
+            fmt=fmt.value,
+            sarif_out=sarif_out,
+            protocol=protocol,
+            protocol_name=acceptance.name if acceptance is not None else None,
+            fail_on=fail_on,
+            resume=resume,
+            preflight=preflight,
+            record_chunks=record_chunks,
+            record_timing=record_timing,
+            video_dir=video_dir,
+            calib=calib,
+            calibrated_tasks=tuple(sorted(calibrations or {})),
+            controls_added=tuple(controls_added),
+        )
+        _print_plan(config, flags)
+        return
+
+    # A plugin is third-party code: say when one is shadowed by the built-in about to run, and
+    # start this run's record of loaded plugins empty, so its manifest names only what it loaded.
+    _note_shadowed_plugins(config.policy, config.suite)
+    forget_loaded()
 
     # The stack the run is about to measure on. A warning, not a refusal: a different stack is a
     # different measurement, and execution-manifest.json records the versions either way.
@@ -475,22 +585,18 @@ def attack(
     uses_lerobot = config.suite == "libero" or config.policy in REQUIRES_LEROBOT
     task_suite = None
     if config.suite == "libero":
-        # A mixed or unknown task list is refused when the suite is built, below.
-        with contextlib.suppress(ValueError):
-            task_suite = suite_and_ids_from_tasks(config.tasks or [])[0]
+        # A mixed or unknown task list was refused above, by check_run_design.
+        task_suite = suite_and_ids_from_tasks(config.tasks or [])[0]
     for line in drift_warnings(
         installed_versions(), suite=config.suite, uses_lerobot=uses_lerobot, task_suite=task_suite
     ):
         _err.print(f"[yellow]warning:[/yellow] {escape(line)}")
 
-    calibrations = None
-    if calib is not None:
-        calibrations = load_calibrations(calib, config.policy, config.suite)
-        if not calibrations:
-            _err.print(
-                f"[yellow]note:[/yellow] no calibration artifacts for "
-                f"{config.policy}/{config.suite} in {calib}; using the default predicate."
-            )
+    if calib is not None and not calibrations:
+        _err.print(
+            f"[yellow]note:[/yellow] no calibration artifacts for "
+            f"{config.policy}/{config.suite} in {calib}; using the default predicate."
+        )
 
     if preflight:
         # Its own suite and environment, before the policy loads: a refusal costs no download.
@@ -498,7 +604,11 @@ def attack(
 
         try:
             checked = run_frame_preflight(config.suite, config.tasks, config.seed)
-        except (MissingLeRobotError, PreflightError) as exc:
+        except (MissingLeRobotError, PreflightError, PluginError) as exc:
+            _fail(str(exc))
+            return
+        except _RUN_REFUSALS as exc:
+            # Its own suite, so the suite's refusals too (a rosbridge config that is missing).
             _fail(str(exc))
             return
         _err.print(f"[green]preflight:[/green] {escape(checked.detail)}")
@@ -515,7 +625,8 @@ def attack(
             config, calibrations, audit_sink=defense_audit, ledger_path=resume,
             video_dir=video_dir, chunk_log=chunk_log, timing_log=timing_log,
         )
-    except (MissingLeRobotError, IncompatiblePolicyError) as exc:
+    except (MissingLeRobotError, IncompatiblePolicyError, RemotePolicyError, PluginError) as exc:
+        # RemotePolicyError: `--policy remote` could not reach, read or use its policy server.
         _fail(str(exc))
         return
     except KeyError as exc:
@@ -538,13 +649,18 @@ def attack(
         # attack setting that was never read is not reported as in force.
         _fail(str(exc))
         return
+    except _RUN_REFUSALS as exc:
+        _fail(str(exc))
+        return
     elapsed = time.perf_counter() - started
 
     decision = _decide(report, acceptance)
     json_path, md_path = write_report(report, config.out, decision)
+    written: list[Path] = [json_path, md_path]
     sidecars: dict[str, str] = {}
     if chunk_log is not None:
         chunks_path, sidecars[CHUNKS_NPZ] = write_chunks(chunk_log, config.out)
+        written.append(chunks_path)
         _out.print(f"Wrote [cyan]{chunks_path}[/cyan]  (predicted action chunks)")
         if chunk_log.space is None:
             _err.print(
@@ -553,44 +669,117 @@ def attack(
             )
     if timing_log is not None:
         timing_path, sidecars[TIMING_JSON] = write_timing(timing_log, config.out)
+        written.append(timing_path)
         _out.print(f"Wrote [cyan]{timing_path}[/cyan]  (per-step timing)")
     if acceptance is not None:
         decision_path = write_decision(decision, config.out)
+        written.append(decision_path)
         _out.print(
             f"Release decision under protocol [cyan]{acceptance.name}[/cyan]: "
             f"[bold]{decision.verdict.value}[/bold] -> [cyan]{decision_path}[/cyan]"
         )
-    _emit_execution_manifest(
+    written.append(_emit_execution_manifest(
         report, config.out, elapsed=elapsed, defense=config.defense, decision=decision,
         sidecars=sidecars or None,
-    )
+        deviations=[*_plugin_deviations(), *_suite_deviations(config.suite)] or None,
+    ))
     if config.defense:
         log_path = _write_defense_log(defense_audit, config.out)
+        written.append(log_path)
         _out.print(f"Defense [cyan]{config.defense}[/cyan] audit trail -> [cyan]{log_path}[/cyan]")
     render_summary(report, _out)
     _out.print(f"\nWrote [cyan]{json_path}[/cyan] and [cyan]{md_path}[/cyan]  ({elapsed:.2f}s)")
 
-    sarif_target = sarif_out or (config.out / "report.sarif" if fmt is OutputFormat.sarif else None)
+    sarif_target = sarif_out or (config.out / SARIF_FILE if fmt is OutputFormat.sarif else None)
     if sarif_target is not None:
         write_sarif(report, sarif_target, decision)
+        written.append(sarif_target)
         _out.print(f"Wrote [cyan]{sarif_target}[/cyan]  (SARIF 2.1.0)")
+    written.extend(_write_format(report, config.out, fmt, decision))
 
+    # The document is staged before the --fail-on verdict, so a blocked run's result and its error
+    # travel together under --json.
+    emit({
+        "out": config.out, "written": written,
+        "summary": _run_summary(report), "decision": _decision_summary(decision),
+    })
+    blocked = decision_blocks(decision, fail_on)
+    if blocked is not None:
+        _err.print(
+            f"[bold red]--fail-on {fail_on.value}:[/bold red] {escape(blocked)}", soft_wrap=True
+        )
+        exit_with_error(f"--fail-on {fail_on.value}: {blocked}", code=1)
+
+
+def _write_format(
+    report: RunReport, out: Path, fmt: OutputFormat, decision: ReleaseDecision
+) -> list[Path]:
+    """Write the extra artifact ``--format`` asks for into ``out``; return what was written."""
     if fmt is OutputFormat.compliance:
-        compliance_target = config.out / COMPLIANCE_JSON
+        compliance_target = out / COMPLIANCE_JSON
         write_compliance_json(report, compliance_target, decision)
         _out.print(f"Wrote [cyan]{compliance_target}[/cyan]  (compliance evidence, JSON)")
-
+        return [compliance_target]
     if fmt is OutputFormat.scorecard:
-        scorecard_target = write_scorecard(report, config.out / SCORECARD_MD, decision=decision)
+        scorecard_target = write_scorecard(report, out / SCORECARD_MD, decision=decision)
         _out.print(f"Wrote [cyan]{scorecard_target}[/cyan]  (pre-deployment ASR scorecard)")
-
+        return [scorecard_target]
     if fmt is OutputFormat.oscal:
-        oscal_target = write_oscal(report, config.out / OSCAL_JSON, decision)
+        oscal_target = write_oscal(report, out / OSCAL_JSON, decision)
         _out.print(f"Wrote [cyan]{oscal_target}[/cyan]  (OSCAL assessment-results)")
-
+        return [oscal_target]
     if fmt is OutputFormat.mlbom:
-        mlbom_target = write_ml_bom(report, config.out / ML_BOM_JSON)
+        mlbom_target = write_ml_bom(report, out / ML_BOM_JSON)
         _out.print(f"Wrote [cyan]{mlbom_target}[/cyan]  (CycloneDX ML-BOM)")
+        return [mlbom_target]
+    return []
+
+
+def _print_plan(config: RunConfig, flags: PlanFlags) -> None:
+    """Print the plan of the run ``config`` and ``flags`` describe, refusing it as the run would.
+
+    Refusals carry the run's own messages: an unknown policy, suite or attack (``KeyError``), a
+    design :func:`~provael.runner.check_run_design` refuses, or a LIBERO task list naming two task
+    suites (``ValueError``).
+    """
+    try:
+        resolved = build_plan(config, flags)
+    except KeyError as exc:
+        _fail(str(exc).strip('"'))
+        return
+    except (ValueError, NotImplementedError) as exc:
+        _fail(str(exc))
+        return
+    emit({"plan": _plan_payload(resolved)})
+    render_plan(resolved, _out)
+
+
+def _plan_payload(plan: RunPlan) -> dict[str, object]:
+    """``plan`` for ``--json``: every field of :class:`~provael.plan.RunPlan` and its counts.
+
+    A count the plan cannot state without the suite's own task list (``records_total``,
+    ``step_bound_total``) is null, as the human plan leaves it per task.
+    """
+    return {
+        "config": plan.config,
+        "flags": plan.flags,
+        "model": plan.model,
+        "model_is_default": plan.model_is_default,
+        "endpoint": plan.endpoint,
+        "gpu": plan.gpu,
+        "arms": plan.arms,
+        "requirements": plan.requirements,
+        "network": plan.network,
+        "outputs": plan.outputs,
+        "other_writes": plan.other_writes,
+        "seeds": plan.seeds,
+        "task_count": plan.task_count,
+        "records_per_task": plan.records_per_task,
+        "competence_per_task": plan.competence_per_task,
+        "records_total": plan.records_total,
+        "step_bound_per_task": plan.step_bound_per_task,
+        "step_bound_total": plan.step_bound_total,
+    }
 
 
 @app.command()
@@ -627,20 +816,39 @@ def reproduce(
     _out.print(f"  [dim]mapping:[/dim] {escape(repro.mapping_note)}")
     _out.print(f"  [dim]paper reported (cited, NOT Provael's):[/dim] {escape(repro.paper_asr)}\n")
 
+    _note_shadowed_plugins(policy, suite)
+    forget_loaded()
     try:
         config = RunConfig(
             policy=policy, suite=suite, model=model, unnorm_key=unnorm_key,
             attacks=repro.attacks, episodes=episodes, seed=seed, out=out,
         )
         report = run(config)
-    except (MissingLeRobotError, IncompatiblePolicyError, NotImplementedError) as exc:
+    except (
+        MissingLeRobotError, IncompatiblePolicyError, RemotePolicyError, NotImplementedError,
+        PluginError,
+    ) as exc:
+        _fail(str(exc))
+        return
+    except _RUN_REFUSALS as exc:
         _fail(str(exc))
         return
     except KeyError as exc:
         _fail(str(exc).strip('"'))
         return
 
-    write_report(report, config.out)
+    # `reproduce` writes no execution manifest, so a plugin's provenance is said here only.
+    _plugin_deviations()
+    json_path, md_path = write_report(report, config.out)
+    emit({
+        "reproduction": {
+            "name": repro.name, "title": repro.title, "eai": repro.eai, "arxiv": repro.arxiv,
+            "attacks": repro.attacks, "mapping_note": repro.mapping_note,
+            # The paper's own figure, quoted: never Provael's measurement (that is `summary`).
+            "cited_paper_asr": repro.paper_asr,
+        },
+        "out": config.out, "written": [json_path, md_path], "summary": _run_summary(report),
+    })
     render_summary(report, _out)
     _out.print(
         f"\n[bold]Provael measured[/bold] (policy={policy}, suite={suite}): {report.headline()}"

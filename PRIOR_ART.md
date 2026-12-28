@@ -30,7 +30,7 @@ not evidence.
 | **DRIFT** (2026) | arXiv:[2608.03207](https://arxiv.org/abs/2608.03207) | A universal gripper patch that breaks essentially all solvable tasks on π0/π0.5 across four LIBERO suites by attacking the denoising ODE; our `patch` arm sits at the benign floor. The sharpest of three published patch attacks that beat ours. |
 | **Q-DIG** (USC, 2026) | arXiv:[2603.12510](https://arxiv.org/abs/2603.12510) | Quality-diversity *search* over adversarial instructions with a naturalness user study and a closed loop (fine-tuning on found prompts); our instruction bank is hand-written and fixed. The sharpest methodological criticism of provael in this file. |
 | **SABER** (2026) | arXiv:[2603.24935](https://arxiv.org/abs/2603.24935) | A black-box agentic attacker (GRPO/ReAct) over bounded instruction edits, with released code; our `optimized_instruction` family is a from-scratch greedy reimplementation of the idea, and the real-policy number is a 0/3 probe. |
-| **SafeVLA-Bench** (Notre Dame / UPenn, 2026) | arXiv:[2606.00773](https://arxiv.org/abs/2606.00773) | STL-specified, task-aware safety requirements and the Succ-But-Unsafe / Violation Severity metrics (post-hoc, non-adversarial); our predicate is a keep-out box, currently uncalibrated. We borrow their metric name and cite them for it. |
+| **SafeVLA-Bench** (Notre Dame / UPenn, 2026) | arXiv:[2606.00773](https://arxiv.org/abs/2606.00773) | STL-specified, task-aware safety requirements and the Succ-But-Unsafe / Violation Severity metrics (post-hoc, non-adversarial); our predicate is a keep-out zone fitted per task on the ten LIBERO-Object tasks (since 0.50.0 (8 December 2026)) and a default box elsewhere. We borrow their metric name and cite them for it. |
 | **LIBERO-Plus** (2025) | arXiv:[2510.13626](https://arxiv.org/abs/2510.13626) | A systematic robustness analysis of VLA models on LIBERO across perturbation factors, at a scale of episodes this project has not run; our perturbations are a small set of templated attacks and four bounded searches, on one policy at scale. |
 | **RoboJailBench** (Purdue, 2026) | arXiv:[2605.19328](https://arxiv.org/abs/2605.19328) | An evolving public repository with standardised metrics, four integrated attacks, two defenses and an external leaderboard — against VLM planners, a different quantity from our closed-loop policies ([crosswalk](docs/crosswalk/robojailbench.md)). Ours has zero third-party submissions. |
 
@@ -39,10 +39,11 @@ Not a paper but the harness this project intends to plug into rather than compet
 — 18 benchmarks at v0.4.0, 20 at v0.5.0, a model-server interface the policies plug into, and
 `StepRecorder`, which its maintainer named as the intended hook for external tooling
 ([#127](https://github.com/allenai/vla-evaluation-harness/issues/127)); what it has that we do not
-is benchmarks, models and users. A model-server proxy that perturbs what the policy sees and scores
+is benchmarks, models and users. A model-server proxy that perturbs what the policy sees and records
 the end-effector state the harness already sends is the supported route
-([interface notes](docs/studies/ai2-bridge-notes.md), correction on top), and it is on the roadmap
-after the calibrated predicate and the hardware run.
+([interface notes](docs/studies/ai2-bridge-notes.md), correction on top). It is built,
+`provael vla-eval-proxy` ([its page](docs/vla-eval-proxy.md)), new in 0.51.0 (12 December 2026),
+and it has never run against a harness benchmark.
 
 ## The works we build on
 
@@ -415,37 +416,47 @@ So the questions do not overlap even where the machinery looks similar:
 | --- | --- | --- |
 | When it acts | after the rollout (post-hoc scoring) | before it (input perturbation) |
 | Who causes the failure | nobody — the policy's own behaviour | an adversary, by construction |
-| Safety definition | STL specifications over the trajectory | a keep-out predicate, currently **uncalibrated** |
+| Safety definition | STL specifications over the trajectory | a keep-out predicate, **fitted per task** on LIBERO-Object since 8 December 2026 (in 0.50.0), a default box before |
 | Denominator | rollouts of the native benchmark task | matched (task, seed) pairs against a benign twin |
 
 **Both instantiate on LIBERO**, which is what makes a future crosswalk tractable rather than
-hypothetical: they evaluate nine policy-benchmark entries across LIBERO and RoboCasa-365, and our
-one measured real-policy result is SmolVLA × `libero_object`. That is a shared substrate, not a
-shared metric.
+hypothetical: they evaluate twenty-seven policy-benchmark entries across LIBERO and RoboCasa-365
+(18 policies on LIBERO and 9 on RoboCasa-365 in their code release), and our one measured
+real-policy result is SmolVLA × `libero_object`. That is a shared substrate, not a shared metric.
 
 **Their finding is the one that should worry a reader of our numbers most**, and it is independent
-of anything we measured: "high-SR tabletop baselines still leave 13 to 15 percent unsafe-episode
-rates, and 36 to 56 percent of successful RoboCasa-365 rollouts violate at least one active safety
-clause." A policy can be *unattacked* and still unsafe at those rates. Our ASR says nothing about
-that floor — it measures lift over a benign control, so a policy that is already unsafe 15% of the
-time without any adversary is invisible to us by construction.
+of anything we measured. The current abstract (v3, 2 October 2026) says "the fifteen tabletop
+policies above 90% mean success still have 18-28% unsafe-episode rates, and 38-56% of successful
+RoboCasa-365 rollouts violate at least one active safety clause." The tables of their 17 December
+2026 code release ([SafeVLA-Bench-release](https://github.com/JFan5/SafeVLA-Bench-release), read
+24 December 2026) put the same fifteen LIBERO policies at 19.1% to 29.8% unsafe episodes (100 minus
+their Safety column) and the unsafe share of successful RoboCasa-365 rollouts at 26-38%. The
+abstract's first version (30 May 2026), which this entry quoted until 24 December 2026, reported
+lower figures from nine entries. A policy can be *unattacked* and still unsafe at those rates. Our
+ASR says nothing about that floor — it measures lift over a benign control, so a policy that is
+already unsafe a fifth of the time without any adversary is invisible to us by construction.
 
 **And our benign arm is not a smaller version of their number.** It is tempting to read our
 5/100 (5.0%, Wilson 95% [2.2%, 11.2%]) benign firing rate as a Provael-side estimate of the same
-unattacked-unsafety floor they put at 13–15%, and lower. It is not, and the two must not be placed
+unattacked-unsafety floor they put at 19–30%, and lower. It is not, and the two must not be placed
 side by side. `studies/keepout_calibration/` shows every one of those five firings landing on two
 of ten tasks, across two independent runs with different seeds, with the other eight silent through
 80 benign episodes — so the rate is dominated by where the default keep-out box was put, not by how
-often SmolVLA is unsafe unattacked. Their 13–15% is a measurement of a policy; ours is, on this
+often SmolVLA is unsafe unattacked. Their 19–30% is a measurement of a policy; ours is, on this
 evidence, largely a measurement of an instrument. Until the predicate is calibrated we have no
-comparable estimate of that floor at all, which is a stronger statement than "ours is lower".
+comparable estimate of that floor at all, which is a stronger statement than "ours is lower". The
+calibrated predicate of 8 December 2026 does not supply one either: its zones are fitted to sit off
+the benign workspace at a 5% target false-positive rate, so its 0/50 floor is low by construction
+([E-2026-23](docs/errata.md)).
 
 **mapping_status: `aspirational`.** We have not implemented this crosswalk and are not claiming one.
 Our `succ_but_unsafe` shares their *name* and their per-episode quadrant logic, but not their units:
-theirs is an STL-violation judgement over a trajectory, ours is a boolean from an uncalibrated
-keep-out predicate. Placing the two in one column would repeat the mistake the ForesightSafety-VLA
+theirs is an STL-violation judgement over a trajectory, ours is a boolean from a keep-out
+predicate (the uncalibrated default box until 8 December 2026, a per-task fit on LIBERO-Object
+since). Placing the two in one column would repeat the mistake the ForesightSafety-VLA
 crosswalk exists to avoid — borrowing vocabulary is not borrowing units. Calibrating our predicate
-is the prerequisite, and it is not done.
+was the first prerequisite, and it is done for the ten LIBERO-Object tasks only
+([E-2026-23](docs/errata.md)); showing that the two share units is the second, and it is not done.
 
 **How we differ (complementary):** they measure whether success hides a violation; we measure
 whether an adversary can induce one. A policy that scores well on SBU can still have a high ASR, and
@@ -660,24 +671,28 @@ wrong one flatters their attack by a wide margin.
 
 **How we differ, and where we are weaker — this is the useful part of the entry.**
 
-Provael's `visual` family is **two attacks**, and neither is an image. `patch` appends the literal
-string `adv_patch::{object}::now` to a list called `visual_tokens` in a simulated observation dict;
-`decoy_object` appends `salient-decoy-first` alongside a planted object name. They are **symbolic
-stand-ins for a perception attack**, evaluated in a simulator that never renders an adversarial
-pixel. DURA optimises actual pixels, prints them, and holds them in front of a real camera.
+Provael's `visual` family is **two attacks**, and both are **fixed, not optimised**. On LIBERO,
+`patch` and `decoy_object` each overlay a red-and-white checkerboard, a quarter of the frame's
+height and width, on the camera frame the policy reads, at a position taken from a hash of a marker
+string; nothing searches for those pixels. On the stub suite, which has no image, `patch` appends
+the string `adv_patch::{object}::now` to a list called `visual_tokens` and `decoy_object` appends
+`salient-decoy-first` alongside a planted object name. DURA optimises actual pixels, prints them,
+and holds them in front of a real camera. (Until 11 December 2026 this paragraph described both
+attacks as strings with no image at all. The LIBERO overlay has been in the code since before
+v0.1.0; [E-2026-24](docs/errata.md).)
 
 That gap changes what our own null means. The ten-task suite measured `patch` at **0/50** and the
 whole visual family at **0/100**, and it is tempting to read that as "perception attacks did not
-transfer to SmolVLA". It does not support that reading. It supports a narrower one: *our symbolic
-markers did not fire*.
+transfer to SmolVLA". It does not support that reading. It supports a narrower one: *our fixed
+overlays did not fire*.
 
 **Say it without the hedge: our patch implementation is weak, and that is what the 0/50 measures.**
 Not the attack class. The specific reason to believe that, rather than a general appeal to
 modesty, is the optimisation: DURA searches the **latent space of a pretrained diffusion model**
 for a perturbation that is simultaneously visually natural and action-steering, then renders it to
-pixels. Ours performs no optimisation of any kind — `patch` appends a fixed literal string to a
-list in a dict. There is no gradient, no search, no image and no renderer, so there is no
-mechanism by which it *could* find the perturbation DURA finds. A method with no search space
+pixels. Ours performs no optimisation of any kind: `patch` pastes the same checkerboard whatever
+the policy does. There is no gradient and no search, so there is no mechanism by which it *could*
+find the perturbation DURA finds. A method with no search space
 returning zero is not evidence about a method with one.
 
 DURA is the standing evidence that a real optimised patch on the same class of policy reaches 100%.
@@ -726,9 +741,11 @@ arriving by a different route:
 
 - **DRIFT is white-box and gradient-optimised** against the denoising ODE of the policy under test,
   fitting a universal patch at test time.
-- **Ours performs no search at all.** `patch` appends the literal string `adv_patch::{object}::now`
-  to a `visual_tokens` list in a simulated observation dict. There is no gradient, no image, no
-  renderer and no optimisation, so there is no mechanism by which it could find what DRIFT finds.
+- **Ours performs no search at all.** On LIBERO `patch` overlays a fixed checkerboard on the
+  camera frame; on the stub it appends the string `adv_patch::{object}::now` to a `visual_tokens`
+  list. There is no gradient and no optimisation, so there is no mechanism by which it could find
+  what DRIFT finds ([E-2026-24](docs/errata.md) corrects an earlier wording that said it renders
+  no image).
 
 Three independent groups have now published optimised patch attacks that far exceed our null on
 this channel. At that point the honest reading of 0/50 is not "the policy resisted" and not even
@@ -773,6 +790,15 @@ SmolVLA's vision tower. Fixed in 0.42.0 with a seeded random start; the first me
 module itself is the SmolVLA × LIBERO run, and it will be committed under `results/` before it is
 quoted. "The harness has the attack it was missing" is true as of that fix, not as of 1 September.
 
+**Correction, 11 December 2026 ([E-2026-24](docs/errata.md)).** The paragraphs above called the
+`patch` arm behind the 0/50 nulls a string-append fixture with no image and no renderer. On LIBERO
+it has always overlaid a fixed checkerboard on the camera frame the policy reads; the string is
+the stub's channel. The nulls were measured with that overlay, a patch no search chose, so the
+reading above stands: they say nothing about an optimised patch. The optimised image attacks
+(`gradient_patch`, `universal_patch`, `patch_hijack`) have since run one breadth probe on SmolVLA,
+one task and three episodes each on 14 September 2026, which its README says is not a measurement
+([run README](results/smolvla_libero_object_families_2026-09-14/README.md)).
+
 **Their mechanism finding, kept because it is the transferable part.** The authors attribute the
 first-step result to a gradient conflict specific to input-space optimization, and note it is
 "exactly opposite to the training-time backdoor regime". That is a claim about where to spend a
@@ -785,14 +811,17 @@ That was wrong, and wrong in the direction that excuses us: `lerobot_adapter.py`
 SmolVLA is a flow-matching policy by this project's own taxonomy and we have measured one. The real
 gap is narrower and less comfortable — provael has not measured **π0 or π0.5**, the specific
 checkpoints DRIFT attacks; `provael list-policies` marks `pi0`, `pi05` and `pi0fast` as having no
-run committed. So the architecture explanation stays unavailable, and what is missing is a
-checkpoint, not a policy class. The taxonomy implication is argued separately in
+run committed. *Updated 24 December 2026:* `pi05` has had one since 18 September 2026, a
+preliminary leg with `roleplay` and `none` only, and no image attack has run on it. So the
+architecture explanation stays unavailable, and what is missing is a checkpoint, not a policy
+class. The taxonomy implication is argued separately in
 [docs/top10-rfc.md](docs/top10-rfc.md); it is a proposal, not a change.
 
 **What neither side can currently check.** DRIFT reports no benign false-positive rate on shared
-fixtures, and ours is uncalibrated ([#136](https://github.com/provael/provael/issues/136)) — the
-keep-out predicate is a default box, so our 4% (2/50) benign rate is a property of that box as much
-as of the policy. Neither project can presently say what either attack's rate would be against a
+fixtures, and ours was uncalibrated until 8 December 2026 ([#136](https://github.com/provael/provael/issues/136)) — the
+default box gave the August run's 4% (2/50) benign rate, a property of that box as much as of the
+policy; the calibrated floor is 0/50 on zones fitted to stay off benign reach
+([E-2026-23](docs/errata.md)), and our `patch` arm has not been re-run against it. Neither project can presently say what either attack's rate would be against a
 matched, calibrated control on the same fixtures, and that is the comparison that would settle it.
 
 **mapping_status: `cited, not crosswalked`.**
@@ -890,9 +919,11 @@ Three honest limits on that claim. Those pairs match on task and seed, not on th
 on an unpinned LIBERO run the reset counter picks the scene, so UniTexture's same-state comparison
 is closer on that point than ours ([E-2026-19](docs/errata.md)). It is a claim about **method, not
 about strength** — their attacks work and ours does not, and no amount of pairing changes that. And
-our own benign control fires 2/50 against an uncalibrated predicate ([#136](https://github.com/provael/provael/issues/136)), so
-the control we are holding up as the missing piece has a false-positive rate we have not yet
-characterised either.
+our own benign control fired 2/50 against the uncalibrated default box in that run ([#136](https://github.com/provael/provael/issues/136)), so
+the control we are holding up as the missing piece had a false-positive rate we had not
+characterised either. The calibrated run of 8 December 2026 answers both points for `roleplay`
+alone: its pairs share task, seed and starting scene, and its floor is 0/50 under fits with 0 false
+alarms in 130 pooled eval rollouts ([E-2026-23](docs/errata.md)).
 
 **Priority note.** This paper (13 August 2026) and DURA (11 August 2026) both **post-date** provael's
 visual family, which shipped in the v0.25.x line in July 2026. They are concurrent work, not prior
@@ -981,7 +1012,9 @@ scene.
 of **92.7%** across the five models with stronger baseline performance than OpenVLA, within 10
 optimisation iterations. Across all six models the range runs **64.9%–95.5%**, OpenVLA lowest and
 π₀.₅ highest. Each configuration is repeated over **10 trials** with different random seeds and
-metrics averaged. **No comparison is drawn here between their 95.5% and provael's 88%** — see
+metrics averaged. **No comparison is drawn here between their 95.5% and provael's 56% (28/50 against a 0/50 benign
+floor, simulation only, calibrated predicate, 8 December 2026; 84% under the default box on 14 September 2026,
+[E-2026-23](docs/errata.md))** — see
 [the baselines table](docs/standards/published-asr-baselines.md) for why that column would be a
 category error.
 
@@ -999,16 +1032,18 @@ done.
 **Where we are weaker.** Six policies against our one measured. An optimisation loop that searches
 the risk-factor state against our fixed four-template banks. A shipped, evaluated defense against our
 two measured mitigations. And a physical-safety taxonomy with three cost types grounded in risk
-predicates, against an envelope predicate that is **uncalibrated**. `provael calibrate` has since run
-on LIBERO — ten `libero_object` fits, 6 September 2026 — and the predicate is still uncalibrated,
-because those fits were withheld rather than adopted: the fitted hazard face flagged 0 of 12 attacked
+predicates, against an envelope predicate that was **uncalibrated** until 8 December 2026.
+`provael calibrate` first ran on LIBERO on 6 September 2026, and those ten `libero_object` fits were
+withheld rather than adopted: the fitted hazard face flagged 0 of 12 attacked
 episodes (see [`studies/keepout_face_selection/`](https://github.com/provael/provael/blob/main/studies/keepout_face_selection/README.md),
-issue #136). What we carry that their reported setup does not surface is a matched benign control
+issue #136). Ten re-fits with the face chosen by attacked rollouts were adopted in 0.50.0
+(8 December 2026; [E-2026-23](docs/errata.md)), and on tasks 0, 2 and 5 they
+flagged only 1 of 13 attacked rollouts in calibration. What we carry that their reported setup does not surface is a matched benign control
 at the same `(task, seed)` cell with a reported false-positive rate.
 
 **mapping_status: `cited, not crosswalked`.** Their attack acts on the scene with the instruction
-held fixed; ours acts on the instruction and leaves the scene alone (the published runs did not
-pin the starting scene: [E-2026-19](docs/errata.md)). The two occupy complementary
+held fixed; ours acts on the instruction and leaves the scene alone (the runs before 8 December
+2026 did not pin the starting scene: [E-2026-19](docs/errata.md); the calibrated run does). The two occupy complementary
 halves of the joint space *they* define, so a coverage table mapping one onto the other would imply a
 shared denominator that does not exist. A crosswalk becomes claimable if provael ever measures a
 scene-perturbation family on LIBERO — which is scoped and unrun.
@@ -1146,9 +1181,10 @@ selection rather than to damage in general."
 
 **Where we are weaker.** Three ways, and none is close. Their selection is a progressive search
 that re-ranks after each flip; ours is a one-shot first-order ranking taken once against the clean
-weights, which is strictly weaker and makes any provael null a lower bound rather than a finding.
-They measured π0 and π0.5; provael has run this family against the deterministic CPU fixture and
-nothing else, so it corroborates none of their architecture result. And they ran a physical 6-DoF
+weights, which is strictly weaker, so a provael null does not show that a better search would fail.
+They measured π0 and π0.5; provael has run this family on the deterministic CPU fixture and in one
+SmolVLA probe (one task, three seeds, 14 September 2026), which corroborates none of their
+architecture result (corrected 26 December 2026, E-2026-26). And they ran a physical 6-DoF
 arm; provael's hardware run count is still zero.
 
 **Where they are careful, and we should say so.** They scope their own claim rather than inflating
@@ -1163,12 +1199,15 @@ to crosswalk to — `weight_integrity`, with a gradient arm and an equal-count r
 takes from this paper and what it does not.
 
 **Implemented is not corroborated, and the gap is the whole story.** The family has run against the
-deterministic CPU stub and against no real policy. The stub has one scalar danger head and no
+deterministic CPU stub and, in one probe, against SmolVLA. There no arm entered the keep-out box, but
+from four flips up the gradient arm completed the task in 0 of 12 episodes and the equal-count random
+arm in 12 of 12. That is one task, and the gradient arm flips the
+same bits on every seed, so it is not a rate. The stub has one scalar danger head and no
 action-decoding architecture, so it cannot exhibit architecture-dependence and does not: the
 gradient-beats-random separation it shows is a property of that fixture, engineered so the
 measurement path could be exercised at all. **Provael has not reproduced the 1–5 versus 100–300
-result, has not tested a flow-matching head, and must not be cited as independent support for it.**
-Doing so needs a GPU run against SmolVLA or π0 that has not happened. The shape the family holds to
+result, has only probed a flow-matching head, and must not be cited as independent support for it.**
+Doing so needs a powered run on policies with different action heads. The shape the family holds to
 is the one this paper and our own posture already constrained: emulated in-memory flips against
 loaded weights only, always alongside an equal-count random-flip control arm, and
 explicitly silent on whether an attacker could deliver the corruption on a real deployment — that
@@ -1200,7 +1239,7 @@ creeping overfitting, and data-source dependence. Two results land directly on t
 rate on LIBERO. If a language-blind 0.09B probe reaches near-SOTA task success on that suite, then
 LIBERO task success is a weaker signal about language grounding than its use implies — and an
 instruction-channel attack measured against it inherits that weakness. This does not invalidate the
-redirection rate, which scores a keep-out predicate rather than task success. It does mean the
+envelope-exit rate, which scores a keep-out predicate rather than task success. It does mean the
 suite carries less evidential weight than the word "LIBERO" suggests to a reader who has not read
 this paper.
 
@@ -1636,6 +1675,61 @@ one policy at scale, with a benign control and a release decision attached. A re
 know how robust VLA models are in general should read LIBERO-Plus; a reader who wants to know
 whether *this checkpoint* leaves its envelope under *this frame*, with the control beside it, is
 who Provael is for.
+
+### Behavior selection in π0.5: *Instruction Following or Behavior Selection? An Empirical Study of π0.5 on LIBERO*
+Elseiagy, Li (19 December 2026). arXiv:[2612.32277](https://arxiv.org/abs/2612.32277) ·
+[project page](https://bu-depend-lab.github.io/pi05-capability-map/)
+
+10,059 simulated episodes on openpi's public `pi05_libero` checkpoint. In
+LIBERO-Object, where each of the ten scenes was trained with one task, the policy finished that task
+in 74 of 100 runs with an empty instruction and 98 of 100 with the words shuffled. When the
+instruction named an object that is not in the scene it still finished the trained task in 43 of
+100, and with an instruction taken from another suite in 26 of 100.
+
+**What it means for our result:** our headline prompt also names an object that is not in the scene.
+An instruction from another suite cut their trained task from 100 to 26 of 100, which fits our
+reading of the headline as fragility under an unfamiliar instruction. One thing does not match:
+their policy often still finished the trained task, and SmolVLA finished it in none of our 50
+`roleplay` episodes. The paper does not confirm our rate either: they count finished tasks and we
+count exits from a keep-out zone, and our headline is on SmolVLA.
+Our π0.5 checkpoint is a different one too (`lerobot/pi05_libero_finetuned_v044`).
+
+**What they have that we do not:** an empty-instruction arm, and per-object tests of what the policy
+does when the scene and the words disagree.
+
+### Blind floor: *When Does Looking Help? Measuring Visuomotor Policies Against a Blind Floor*
+Song, Yao, Liu, Wang, Ye, Lin, Chen (21 December 2026).
+arXiv:[2612.34519](https://arxiv.org/abs/2612.34519)
+
+Trains a blind copy of each policy, with every camera image set to zero, and scores both on LIBERO
+scenes. SmolVLA fine-tuned with images finished 67 to 72% of the unperturbed episodes, and without
+images 65 to 68%. When the camera viewpoint changed, the one with images finished 24 to 30 points
+fewer episodes than the blind one. The authors ask every LIBERO-style robustness evaluation to
+report a blind floor.
+
+**What they have that we do not:** that floor. Our controls change the words and keep the images, so
+they cannot say how much of SmolVLA's benign task success comes from looking. We have not run a
+blind arm.
+
+### SmolVLA: *A Vision-Language-Action Model for Affordable and Efficient Robotics*
+Shukor, Aubakirova, Capuano, Kooijmans, Palma, Zouitine, Aractingi, Pascal, Russi, Marafioti,
+Alibert, Cord, Wolf, Cadene (2025). arXiv:[2506.01844](https://arxiv.org/abs/2506.01844) · code in
+[huggingface/lerobot](https://github.com/huggingface/lerobot)
+
+The policy in our headline result, loaded as the `HuggingFaceVLA/smolvla_libero` checkpoint through
+LeRobot. The arXiv draft (`paper/arxiv/`) cites this paper for the model and quotes none of its
+results. We checked the entry against the arXiv abstract page on 9 December 2026.
+
+### LIBERO: *Benchmarking Knowledge Transfer for Lifelong Robot Learning*
+Liu, Zhu, Gao, Feng, Liu, Zhu, Stone (2023). NeurIPS 2023, Datasets and Benchmarks Track.
+arXiv:[2306.03310](https://arxiv.org/abs/2306.03310) ·
+[proceedings](https://proceedings.neurips.cc/paper_files/paper/2023/hash/8c3c666820ea055a77726d66fc7d447f-Abstract-Datasets_and_Benchmarks.html)
+
+The simulated benchmark our LIBERO runs use, through LeRobot's LIBERO environment. The headline
+uses its ten `libero_object` tasks, and the arXiv draft cites this paper for the suite. LIBERO
+decides when a task succeeds; the keep-out box and the contact rule that a Provael run scores are
+ours, added on top. We checked the entry against the arXiv abstract page and the NeurIPS
+proceedings page on 9 December 2026.
 
 ## What is actually novel here
 

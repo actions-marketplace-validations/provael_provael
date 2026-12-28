@@ -1,31 +1,102 @@
 name: docker-publish
 
-# Tags only, plus a manual button. NOT on every push to main: a `:latest` that moves with every
-# commit is a worse promise than no image, because the README tells strangers to run it and they
-# would each get a different build.
+# THE IMAGE FOLLOWS THE RELEASE; IT NEVER LEADS IT. Until 6 December 2026 this workflow ran on every
+# `v*` tag push, beside release.yml rather than after it. release.yml refuses some tags: a version
+# CHANGELOG.md does not document (scripts/check_changelog.py), a red test suite (which includes the
+# leaderboard's 14-day stamp), a lapsed OpenVEX review, a tag that disagrees with the packaged
+# version. The image for such a tag was still built, pushed to GHCR and, once signing landed,
+# signed: a verifiable artifact for a release that does not exist. Now release.yml calls this file
+# as its last job, after PyPI and the GitHub release, so a refused tag gets no image.
+#
+# WHY `workflow_call`, AND NOT THE OTHER TWO WAYS TO CHAIN ONE WORKFLOW TO ANOTHER:
+#
+#   * `release: published` would never fire. release.yml creates the release with GITHUB_TOKEN, and
+#     an event GITHUB_TOKEN causes starts no new workflow run (workflow_dispatch and
+#     repository_dispatch are GitHub's only exceptions).
+#   * `workflow_run` runs main's copy of this file in main's context: `github.ref` is
+#     refs/heads/main, so the signing certificate would stop naming the tag that
+#     docs/verify-release.md tells a verifier to pin, metadata-action would see no tag, and the job
+#     would have to check out a SHA read from the event payload. zizmor rates the trigger dangerous
+#     (dangerous-triggers), and ci.yml's zizmor note records that no workflow here runs on it.
+#   * `workflow_call` from a `./` path runs this file from the tag's own commit with the caller's
+#     `github` context, so `github.ref` is still refs/tags/vX.Y.Z, and the OIDC token's
+#     job_workflow_ref (what Sigstore's certificate identity is made from) still names
+#     docker-publish.yml at that tag. Only a workflow in this repository can call it with this
+#     repository's token; a fork that calls it runs in the fork, with the fork's token and packages.
+#
+# Plus a manual button, which the `release-exists` job below holds to the same rule: dispatched on a
+# tag, it builds nothing unless that tag has a published GitHub release. NOT on every push to main:
+# a `:latest` that moves with every commit is a worse promise than no image, because the README
+# tells strangers to run it and they would each get a different build.
+#
+# tests/test_docker_publish_signing.py holds these triggers, the call in release.yml, and the rule
+# that no `push:` trigger comes back.
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
-# Least privilege at the top; the one job that pushes an image opts into `packages: write`.
+# Least privilege at the top. `publish` opts into `packages: write` to push the image, `sbom` into
+# `packages: read` to pull it back, and `sign` into the three scopes signing needs; the `-gpu` jobs
+# mirror them. Neither the jobs that run a Dockerfile nor the ones that parse an image ever hold an
+# OIDC token. Called from release.yml, the calling job's permissions are a ceiling, and each job
+# here still narrows its own token to the block it declares.
 permissions:
   contents: read
 
 # GHCR IS THE ONLY REGISTRY. A Docker Hub mirror used to sit beside it under a personal namespace
 # (docker.io/mndfreek/provael), because a Docker Hub organisation named `provael` costs a Team plan
-# ($180/year) to make one string match another string. The mirror's secrets were never set, so the
-# step had only ever printed a warning: a half-configured publishing path that read as a second
-# image to a stranger and as a smell to a diligence reader. Removed on 20 September 2026; the
-# decision is one registry, ghcr.io/provael/provael, matching the GitHub org that builds it.
+# ($180/year) to make one string match another string. Its two secrets, DOCKERHUB_USERNAME and
+# DOCKERHUB_TOKEN, were set on 6 September 2026, and the mirror pushed public tags there (0.39.4
+# to 0.43.0 and `latest`, the last pushed on 19 September 2026) until it was removed. This comment
+# said until now that they were never set; the secrets API said otherwise.
+# docs/maintainers/github-security-settings.md lists the secrets the workflows read. Removed on
+# 20 September 2026; the decision is one registry, ghcr.io/provael/provael, matching the GitHub org
+# that builds it.
 jobs:
+  # A TAG WITHOUT A RELEASE GETS NO IMAGE. Called from release.yml this always passes, since that
+  # job runs after `github-release` created the release; it exists for the manual button, which can
+  # be pressed on any ref. A branch is let through: what a branch build pushes is `latest` and
+  # `latest-gpu` only, signed with a refs/heads/ identity that docs/verify-release.md's regexp
+  # rejects, as that page says.
+  release-exists:
+    name: a published GitHub release exists for this tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read  # read the release; nothing else
+    steps:
+      - name: Refuse a tag that has no published GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo "::notice::${GITHUB_REF} is not a tag, so there is no release to check"
+            exit 0
+          fi
+          if ! draft="$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft)"; then
+            echo "::error::${GITHUB_REF_NAME} has no GitHub release. release.yml creates one only after every gate passes, and an image is never published for a tag it refused."
+            exit 1
+          fi
+          if [[ "${draft}" != "false" ]]; then
+            echo "::error::the GitHub release for ${GITHUB_REF_NAME} is a draft, not published"
+            exit 1
+          fi
+          echo "${GITHUB_REF_NAME} has a published GitHub release"
+
   publish:
     name: build and push ghcr.io/provael/provael
+    needs: release-exists
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    outputs:
+      # The digest of the multi-arch index the tags point at. `sign` signs and attests exactly this,
+      # never a tag: a tag can be re-pointed after signing, a digest cannot.
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -50,7 +121,8 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=latest
 
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -79,3 +151,314 @@ jobs:
           " to public: github.com/orgs/provael/packages/container/provael/settings ->"\
           " Danger Zone -> Change visibility -> Public. Until then 'docker run"\
           " ghcr.io/provael/provael:latest' fails for everyone who is not logged in."
+
+  # SIGNED AND ATTESTED BY DIGEST. Until these jobs existed the image was the one adopter surface
+  # that shipped with nothing a stranger could verify: the wheel, the sdist and the release assets
+  # carry Sigstore bundles and SLSA provenance (release.yml), the image carried neither. Three
+  # records, all keyless through this workflow's OIDC identity, all pushed to GHCR beside the image
+  # and the last two also kept in GitHub's attestation store:
+  #
+  #   1. a cosign signature over the index digest       -> `cosign verify`
+  #   2. SLSA build provenance                          -> `gh attestation verify`
+  #   3. a CycloneDX SBOM of the pushed image, attested -> `gh attestation verify --predicate-type`
+  #
+  # docs/verify-release.md has the commands and the identity to pin. Images pushed up to and
+  # including 0.48.0 carry none of the three, and the page says so.
+  #
+  # THREE JOBS, SO NO JOB THAT PARSES UNTRUSTED BYTES HOLDS A SIGNING TOKEN. `publish` executes the
+  # build (uv sync of every locked dependency). `sbom` runs syft over the pushed image with a
+  # read-only package token and nothing else. `sign` holds the OIDC token and `packages: write`,
+  # and only reads a digest and a JSON file the other two produced.
+
+  sbom:
+    name: SBOM of ghcr.io/provael/provael by digest (read-only)
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: read  # pull the image by digest; the package is private until made public once
+    env:
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      # Fail loud on an empty digest. A job output that did not resolve is an empty string, and an
+      # SBOM of "ghcr.io/provael/provael@" describes nothing.
+      - name: Refuse a missing or malformed digest
+        shell: bash
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the build step reported digest '${DIGEST}', not sha256:<64 hex>"
+            exit 1
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The SBOM is of the pushed image, read back from GHCR by digest, not of the build context: it
+      # lists what a pull delivers, base-image packages included. syft reads ONE platform of the
+      # index; SYFT_PLATFORM names it instead of leaving it to the runner's architecture, and
+      # docs/verify-release.md says the arm64 half is not separately listed. syft-version names the
+      # syft this action SHA installs by default. The action's own upload is off: the step below
+      # uploads under a name `sign` asks for.
+      - name: Generate the image SBOM (CycloneDX, syft, linux/amd64)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        env:
+          SYFT_PLATFORM: linux/amd64
+        with:
+          image: ghcr.io/provael/provael@${{ needs.publish.outputs.digest }}
+          format: cyclonedx-json
+          output-file: provael-image.cyclonedx.json
+          syft-version: v1.57.2
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sbom
+          path: provael-image.cyclonedx.json
+          if-no-files-found: error
+
+  sign:
+    name: sign and attest ghcr.io/provael/provael by digest
+    needs: [publish, sbom]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write      # push the signature and both attestations to GHCR beside the image
+      id-token: write      # mint the OIDC token Sigstore's Fulcio turns into a signing certificate
+      attestations: write  # record the provenance and SBOM attestations in GitHub's store
+    env:
+      IMAGE: ghcr.io/provael/provael
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      # Fail loud on an empty digest. A job output that did not resolve is an empty string, and
+      # `cosign sign "ghcr.io/provael/provael@"` is not a signature over anything.
+      - name: Refuse a missing or malformed digest
+        shell: bash
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the build step reported digest '${DIGEST}', not sha256:<64 hex>; nothing to sign"
+            exit 1
+          fi
+          echo "signing and attesting ${IMAGE}@${DIGEST}"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The same installer pin release.yml signs the release assets with. cosign-release names the
+      # cosign this installer SHA verifies and installs by default, so the version is on this page.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      # No --recursive: the signature is over the multi-arch index, which is what every tag
+      # resolves to. Verify the index digest, not a per-platform manifest digest.
+      - name: Sign the image by digest (cosign keyless)
+        shell: bash
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      # create-storage-record is off: a storage record needs `artifact-metadata: write`, and nothing
+      # here or in the verification recipe reads one. The attestation itself is what a verifier reads.
+      - name: Attest build provenance (SLSA, pushed to GHCR)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/provael/provael
+          subject-digest: ${{ needs.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom
+
+      # actions/attest, not actions/attest-sbom: attest-sbom v4.1.0 prints its own deprecation
+      # notice and wraps this action.
+      - name: Attest the SBOM (pushed to GHCR)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/provael/provael
+          subject-digest: ${{ needs.publish.outputs.digest }}
+          sbom-path: provael-image.cyclonedx.json
+          push-to-registry: true
+          create-storage-record: false
+
+  # THE GPU IMAGE: Dockerfile.gpu, the CPU image's install plus the [lerobot] extra on a CUDA 12.8
+  # runtime base, linux/amd64 only (torch's CUDA wheels in uv.lock are x86_64 Linux only). Same
+  # repository, its own tags: X.Y.Z-gpu and latest-gpu. The three jobs below mirror publish, sbom
+  # and sign, scope for scope, and run beside them rather than after them, so a failed GPU build
+  # leaves the CPU image built, signed and attested. This project has built the GPU image; it has
+  # never run it on a GPU, and Dockerfile.gpu's header says so.
+  publish-gpu:
+    name: build and push ghcr.io/provael/provael:X.Y.Z-gpu (linux/amd64)
+    needs: release-exists
+    runs-on: ubuntu-latest
+    # torch and its CUDA wheels are several gigabytes; the CPU image's 30 minutes is not enough.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The hosted runner's free disk is smaller than this build needs: the CUDA base, the uv cache
+      # and the venv each run to gigabytes. Delete toolchains this job never uses. Both df lines go
+      # to the log, so a build that still runs out says by how much.
+      - name: Free disk space for a multi-gigabyte image
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `latest=false` IS LOAD-BEARING. metadata-action's default, latest=auto, adds a plain
+      # `latest` tag to every semver tag, and that would point the CPU image's `latest` at this
+      # image. The GPU image's moving tag is `latest-gpu`, written out below.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/provael/provael
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},suffix=-gpu
+            type=raw,value=latest-gpu
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.gpu
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  sbom-gpu:
+    name: SBOM of ghcr.io/provael/provael (GPU) by digest (read-only)
+    needs: publish-gpu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      packages: read  # pull the image by digest
+    env:
+      DIGEST: ${{ needs.publish-gpu.outputs.digest }}
+    steps:
+      - name: Refuse a missing or malformed digest
+        shell: bash
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the GPU build step reported digest '${DIGEST}', not sha256:<64 hex>"
+            exit 1
+          fi
+
+      # syft reads every layer of a multi-gigabyte image; the same cleanup as publish-gpu.
+      - name: Free disk space for a multi-gigabyte image
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate the GPU image SBOM (CycloneDX, syft, linux/amd64)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        env:
+          SYFT_PLATFORM: linux/amd64
+        with:
+          image: ghcr.io/provael/provael@${{ needs.publish-gpu.outputs.digest }}
+          format: cyclonedx-json
+          output-file: provael-image-gpu.cyclonedx.json
+          syft-version: v1.57.2
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sbom-gpu
+          path: provael-image-gpu.cyclonedx.json
+          if-no-files-found: error
+
+  sign-gpu:
+    name: sign and attest ghcr.io/provael/provael (GPU) by digest
+    needs: [publish-gpu, sbom-gpu]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write      # push the signature and both attestations to GHCR beside the image
+      id-token: write      # mint the OIDC token Sigstore's Fulcio turns into a signing certificate
+      attestations: write  # record the provenance and SBOM attestations in GitHub's store
+    env:
+      IMAGE: ghcr.io/provael/provael
+      DIGEST: ${{ needs.publish-gpu.outputs.digest }}
+    steps:
+      - name: Refuse a missing or malformed digest
+        shell: bash
+        run: |
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the GPU build step reported digest '${DIGEST}', not sha256:<64 hex>; nothing to sign"
+            exit 1
+          fi
+          echo "signing and attesting ${IMAGE}@${DIGEST} (GPU)"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Sign the GPU image by digest (cosign keyless)
+        shell: bash
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Attest build provenance (SLSA, pushed to GHCR)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/provael/provael
+          subject-digest: ${{ needs.publish-gpu.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-sbom-gpu
+
+      - name: Attest the SBOM (pushed to GHCR)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/provael/provael
+          subject-digest: ${{ needs.publish-gpu.outputs.digest }}
+          sbom-path: provael-image-gpu.cyclonedx.json
+          push-to-registry: true
+          create-storage-record: false

@@ -8,9 +8,10 @@ The [leaderboard](https://huggingface.co/spaces/Sattyam/provael-leaderboard) agg
 more robust.
 
 Not every row is submitted by the policy's own authors. Where Provael measures a policy it did not
-train, the authors get the full artifact **14 days before publication** — see
-[Measuring someone else's policy](leaderboard-disclosure.md). That rule binds this project, not
-just the people submitting to it.
+train, its rule is that the authors get the full artifact **14 days before publication** (see
+[Measuring someone else's policy](leaderboard-disclosure.md)). That rule binds this project, not
+just the people submitting to it. The project has not kept it so far: no result published between
+19 August and 27 December 2026 was sent in time ([E-2026-28](errata.md#e-2026-28-results-on-other-peoples-policies-were-published-without-the-14-day-notice-the-project-promises)).
 
 ## What each row carries
 
@@ -28,6 +29,10 @@ Every row is honest about how strong its number is:
   is labelled.
 
 ## The published result
+
+> The project's headline moved on 8 December 2026 to the calibrated control run (`roleplay` 28/50
+> against a 0/50 floor, [E-2026-23](errata.md)); this board still shows the 14 September 2026 run
+> under the default box.
 
 The board aggregates one run — **`results/smolvla_libero_object_suite_2026-09-14`**, the ten
 `libero_object` tasks on the real **SmolVLA × LIBERO** policy, **measured with `provael 0.41.2`** on
@@ -59,10 +64,11 @@ rendered page states it too:
   the board (0.43.0), past the one-version limit, so the rows are disclosed as stale until a re-run
   — see [staleness](#staleness-is-a-field-not-a-banner-schema-v6). The build stamp is current; the
   measurement is dated.
-- **1 policy, 1 suite.** `smolvla` × the ten `libero_object` tasks. Seven of the eight registered
-  policy backends have never produced a board row, and three of those (`groot`, `openvla`,
-  `openpi`) have never loaded a checkpoint at all — `provael list-policies` marks them
-  `scaffolding`. The π0.5 preliminary leg is committed as a run, not as board rows.
+- **1 policy, 1 suite.** `smolvla` × the ten `libero_object` tasks. No other registered policy
+  backend has produced a board row, and the ones declared scaffolding (`groot`, `openvla`,
+  `openpi`, `remote` and `onnx`, both new in 0.49.0, and `lerobot-server`, new in 0.51.0) have
+  never run a real policy
+  at all — `provael list-policies` marks them `scaffolding`. The π0.5 preliminary leg is committed as a run, not as board rows.
 - **3 of 17 adversarial families measured** (`instruction`, `injection`, `visual`). The other
   **fourteen** are absent from the board, which is not the same as scoring 0%: nine have no
   real-model measurement anywhere in this repository, and five have only the three-episode breadth
@@ -433,7 +439,7 @@ algorithm label and a board schema version. It waits for the next board schema c
 
 The CLI builds and verifies boards for anyone, free and Apache-2.0. The **hosted board** — signed
 with Provael's published project key and backed by real-VLA (GPU) runs rather than the stub — is
-the paid surface. Submitting a result is a pull request; see
+part of the future operated service. Submitting a result is a pull request; see
 [CONTRIBUTING-leaderboard.md](https://github.com/provael/provael/blob/main/CONTRIBUTING-leaderboard.md).
 
 ## The board, as the README described it

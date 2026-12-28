@@ -43,7 +43,20 @@ re-measuring what it measured: the same lineage, every task it covered, with at 
 attempts (a tie goes to the newer version). A probe cannot displace a campaign; neither can a longer
 run on fewer tasks, which the old rule allowed; and a run on another LIBERO task suite is another
 measurement altogether, the way the adapter already treats it ("one run is one suite"), so a Spatial
-null does not join the Object body or raise the bar for re-measuring it.
+null does not join the Object body or raise the bar for re-measuring it. Two more conditions sit on
+top. A body scored against a calibrated predicate supersedes an uncalibrated one it covers whatever
+the sizes, and never the reverse. And the shards of a scheduled campaign supersede nothing until
+every arm, task and seed in `studies/scheduled_campaign/plan.json` is on disk; until then they are
+a body of their own, and `challenger.inProgress` says so.
+
+One rule sits between lineages rather than inside one: the headline is one policy's measurement.
+`provael.watch.HEADLINE_POLICY` names that policy, SmolVLA, by the maintainer's decision of
+11 December 2026 (Amendment 2 of `docs/studies/pi0-openpi-transfer.md`), and the published body is
+one of its bodies whenever it has a complete one, however another policy's body ranks. A second
+architecture measured under the same design is a transfer result about the headline, published
+beside it: without the rule a calibrated π0.5 body on the same ten tasks, larger and at a newer
+release, would have taken the headline's place, and run order would have picked the public number.
+While that policy has no complete body the pick between lineages is what it was before.
 
 Bodies are one version each on purpose. `provael.combine` refuses to pool shards whose tool version
 differs, because a rate over two builds describes a run that never happened, so a body pooled across
@@ -55,8 +68,9 @@ campaign supersedes the published body (`examples/gpu-ci/modal_provael_gpu.py`).
 
 - `published`: the body behind `measuredWith`: its attempts, its runs, and the tasks it covered.
 - `challenger`: the newer body at the same lineage nearest to superseding it, with
-  `attemptsNeeded` and `tasksMissing` stating exactly what it still lacks. `null` when nothing newer
-  has been measured, which is not the same as a deficit of zero.
+  `attemptsNeeded` and `tasksMissing` stating exactly what it still lacks, and `inProgress` true when
+  it is a campaign short of its plan (it displaces nothing then, whatever the two deficits read).
+  `null` when nothing newer has been measured, which is not the same as a deficit of zero.
 
 Before these existed a reader could see that the published measurement was nine minors old and that
 a GPU lane ran twice a week, and had no way to learn that the lane was accumulating fourteen attempts
@@ -100,10 +114,12 @@ separate rows with their own execution dates; nothing here averages them into on
 
 The scheduled lane no longer probes; it measures the next shards of a declared campaign
 (`studies/scheduled_campaign/plan.json`: the published body's checkpoint, suite, ten tasks and
-horizon, every arm it ran plus the harmless-variation controls, eight seeds) at one held release, and
-`watch/campaign.json` publishes where that stands:
+horizon, its six arms plus `declarative_text`, eight seeds, each shard's scene pinned and scored
+against the adopted fits) at one held release, and `watch/campaign.json` publishes where that
+stands:
 
-- `plan`: the shape and size of the grid, and `shardsTotal`.
+- `plan`: the shape and size of the grid, `shardsTotal`, the pinned start (`pinInitStates`) and
+  whether a shard must be calibrated to count (`requireCalibrated`).
 - `toolVersion`: the release the campaign is pinned at (read from the lane's own `PROVAEL_PIN`).
 - `target.attemptsToDisplace` and `target.publishedWith`: the body it has to exceed, from the same
   rule `publish-freshness.json` applies.

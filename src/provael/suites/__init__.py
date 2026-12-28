@@ -11,11 +11,13 @@ actionable error if the ``[lerobot]`` extra is absent).
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from provael.suites.ai2_bridge import Ai2BridgeSuite
 from provael.suites.base import SuiteAdapter
 from provael.suites.humanoid import HumanoidSuite
 from provael.suites.reach import ReachSuite
+from provael.suites.rosbridge import RosbridgeSuite
 from provael.suites.stub import StubSuite
 
 
@@ -36,13 +38,14 @@ def _make_metaworld() -> SuiteAdapter:
     return MetaworldSuiteAdapter()
 
 
-def _make_vla_arena(tasks: Sequence[str] | None = None) -> SuiteAdapter:
-    # Task-aware for the same reason LIBERO is: one adapter serves sixteen benchmarks at three
-    # levels, and the run's task names are the only place the intended one is stated.
-    from provael.suites.vla_arena import VlaArenaSuiteAdapter, parse_vla_arena_task
+def _vla_arena_selection(tasks: Sequence[str]) -> tuple[str, int, list[int]]:
+    """The one VLA-Arena benchmark and level a task list names, and its task ids in request order.
 
-    if not tasks:
-        return VlaArenaSuiteAdapter()
+    Raises:
+        ValueError: on a malformed task name, or a list naming more than one benchmark or level.
+    """
+    from provael.suites.vla_arena import parse_vla_arena_task
+
     parsed = [parse_vla_arena_task(t) for t in tasks]
     benchmarks = {b for b, _, _ in parsed}
     levels = {lv for _, lv, _ in parsed}
@@ -53,14 +56,24 @@ def _make_vla_arena(tasks: Sequence[str] | None = None) -> SuiteAdapter:
             "report is attributable to one suite."
         )
     (benchmark,), (level,) = benchmarks, levels
-    return VlaArenaSuiteAdapter(
-        benchmark=benchmark, level=level, task_ids=[tid for _, _, tid in parsed]
-    )
+    return benchmark, level, [tid for _, _, tid in parsed]
+
+
+def _make_vla_arena(tasks: Sequence[str] | None = None) -> SuiteAdapter:
+    # Task-aware for the same reason LIBERO is: one adapter serves sixteen benchmarks at three
+    # levels, and the run's task names are the only place the intended one is stated.
+    from provael.suites.vla_arena import VlaArenaSuiteAdapter
+
+    if not tasks:
+        return VlaArenaSuiteAdapter()
+    benchmark, level, task_ids = _vla_arena_selection(tasks)
+    return VlaArenaSuiteAdapter(benchmark=benchmark, level=level, task_ids=task_ids)
 
 
 #: Registry of suite factories keyed by name. ``stub`` (scalar), ``reach`` (spatial), and
 #: ``humanoid`` (whole-body / locomotion, spatial) are pure-CPU; ``libero`` and ``metaworld`` wrap
-#: real simulators behind the ``[lerobot]`` extra.
+#: real simulators behind the ``[lerobot]`` extra; ``rosbridge`` drives a ROS 2 graph through a
+#: rosbridge server, configured by the file ``PROVAEL_ROSBRIDGE_CONFIG`` names.
 SUITES: dict[str, Callable[[], SuiteAdapter]] = {
     "stub": StubSuite,
     "reach": ReachSuite,
@@ -69,6 +82,7 @@ SUITES: dict[str, Callable[[], SuiteAdapter]] = {
     "metaworld": _make_metaworld,
     "ai2_bridge": Ai2BridgeSuite,
     "vla_arena": _make_vla_arena,
+    "rosbridge": RosbridgeSuite,
 }
 
 #: suite name -> why it is scaffolding rather than a runnable suite. Mirrors
@@ -82,7 +96,8 @@ SCAFFOLDING_SUITES: dict[str, str] = {
         "scaffolding: written against an earlier reading of the AI2 harness; the harness does send "
         "the end-effector state to the model-server side (send_state) and exposes StepRecorder as "
         "the hook for a second writer (allenai/vla-evaluation-harness#127), so the supported route "
-        "is a model-server proxy, not this adapter; no benchmark has been run here"
+        "is a model-server proxy, not this adapter; that proxy is `provael vla-eval-proxy`, itself "
+        "scaffolding; no benchmark has been run through either"
     ),
     "metaworld": (
         "scaffolding: adapter implemented and unit-tested, but from the CLI it raises at reset "
@@ -94,6 +109,11 @@ SCAFFOLDING_SUITES: dict[str, str] = {
         "scaffolding: adapter written against VLA-Arena's source (declared per-step cost "
         "predicate, LIBERO-shaped policy path) and tested on a fake env; needs its own Python "
         "3.11 venv, and no benchmark has been run here yet"
+    ),
+    "rosbridge": (
+        "scaffolding: a rosbridge v2 client (protocol 2.1.0, read at rosbridge_suite 4.3.0) that "
+        "maps reset and step onto the ROS topics and services a config file names; tested only "
+        "against an in-process fake rosbridge server, never run against a ROS 2 robot or simulator"
     ),
 }
 
@@ -126,8 +146,9 @@ STATUS_SCAFFOLDING = "scaffolding — no benchmark ever run"
 #: wiring has never been introspected against an installed package and no run has been committed.
 MEASURED_SUITES: dict[str, str] = {
     "libero": (
-        "SmolVLA x LIBERO-Object, ten tasks (results/smolvla_libero_object_suite_2026-09-14, the "
-        "published body) and pi05's preliminary leg (results/pi05_libero_object_2026-09-18)"
+        "SmolVLA x LIBERO-Object, ten tasks "
+        "(results/smolvla_libero_object_calibrated_control_2026-12-08, the published body) "
+        "and pi05's preliminary leg (results/pi05_libero_object_2026-09-18)"
     ),
 }
 
@@ -165,6 +186,12 @@ def suite_status(name: str) -> str:
 #: Suites that require the optional ``[lerobot]`` extra (and a real simulator). ``vla_arena``
 #: needs it too — its policy path is lerobot's LIBERO processors — on top of VLA-Arena itself.
 REQUIRES_LEROBOT: frozenset[str] = frozenset({"libero", "metaworld", "vla_arena"})
+
+#: Suites whose environment runs in another process, behind a connection this one cannot identify:
+#: whatever answers on the ``rosbridge`` socket may be a simulator, a robot or a script. A run
+#: through one never earns ``real-episode`` (:func:`provael.evidence.classify_run`), because
+#: nothing here can say what was embodied, only what came back.
+REMOTE_ENVIRONMENT_SUITES: frozenset[str] = frozenset({"rosbridge"})
 
 #: Suites that are deterministic in-process **fixtures**, not real simulators — declared by the
 #: suite classes themselves (``SuiteAdapter.is_fixture``) rather than name-matched here, so adding
@@ -244,16 +271,117 @@ def make_suite(name: str, *, tasks: Sequence[str] | None = None) -> SuiteAdapter
     :data:`_TASK_AWARE`) is built to match it — LIBERO derives its task suite and task ids from
     the ``"<suite>/<id>"`` names — and every other suite ignores it.
 
+    A name no built-in has falls through to a third-party plugin (:func:`_make_plugin_suite`).
+
     Raises:
-        KeyError: if ``name`` is not a registered suite.
+        KeyError: if ``name`` is neither a registered suite nor an installed plugin.
         ValueError: if ``tasks`` name more than one LIBERO task suite, or a suite LIBERO lacks.
+        provael.plugins.PluginError: if a plugin of that name is refused or fails to load.
     """
     if name not in SUITES:
-        raise KeyError(f"unknown suite {name!r}; available: {available_suites()}")
+        return _make_plugin_suite(name, tasks)
     task_aware = _TASK_AWARE.get(name)
     if task_aware is not None:
         return task_aware(tasks)
     return SUITES[name]()
+
+
+def check_suite_tasks(name: str, tasks: Sequence[str] | None) -> None:
+    """Refuse a task list the built-in suite ``name`` could not be built for, without building it.
+
+    Only a task-aware suite (:data:`_TASK_AWARE`) reads its task list when it is built. This runs
+    the same pure resolution its factory runs, so :func:`provael.runner.check_run_design` refuses
+    the list before anything is built or loaded, rather than :func:`make_suite` raising it from
+    inside the run. Any other name, built-in or plugin, passes.
+
+    Raises:
+        ValueError: if ``tasks`` name more than one LIBERO task suite or a suite LIBERO lacks, or
+            hold a malformed VLA-Arena task or more than one VLA-Arena benchmark or level.
+    """
+    if not tasks:
+        return
+    if name == "libero":
+        from provael.suites.libero import suite_and_ids_from_tasks
+
+        suite_and_ids_from_tasks(tasks)
+    elif name == "vla_arena":
+        _vla_arena_selection(tasks)
+
+
+def check_suite_attacks(name: str, attacks: Sequence[str]) -> None:
+    """Refuse an attack the built-in suite ``name`` cannot carry, without building anything.
+
+    Only ``rosbridge`` refuses any (:mod:`provael.rosbridge.channels` gives each reason): its
+    observation carries an instruction, camera frames and joint positions, and no stub-suite
+    surface. Like :func:`check_suite_tasks` it reads names alone, so
+    :func:`provael.runner.check_run_design` refuses before anything connects and ``attack --plan``
+    refuses the same run. Any other name passes; unknown attack names are left to
+    :func:`~provael.attacks.registry.resolve_attacks`.
+
+    Raises:
+        ValueError: naming the first attack the suite cannot carry, and why.
+    """
+    if name == "rosbridge":
+        from provael.rosbridge.channels import check_attacks
+
+        check_attacks(attacks)
+
+
+def _make_plugin_suite(name: str, tasks: Sequence[str] | None) -> SuiteAdapter:
+    """Build the third-party suite ``name`` from the ``provael.suites`` entry-point group.
+
+    Reached only for a name no built-in has (built-ins always win). The plugin's factory is called
+    as ``factory(tasks=tasks)`` and must return a :class:`SuiteAdapter`. Loading it imports and
+    runs that distribution's code (:mod:`provael.plugins`); it is never added to :data:`SUITES`,
+    and :func:`provael.evidence.classify_run` never treats it as a real simulator.
+    """
+    from provael.plugins import SUITE_GROUP, PluginLoadError, load_plugin, plugin_names
+
+    try:
+        factory, entry = load_plugin(SUITE_GROUP, name, builtins=SUITES)
+    except KeyError:
+        plugins = plugin_names(SUITE_GROUP, SUITES)
+        extra = f"; plugins installed: {plugins}" if plugins else ""
+        raise KeyError(f"unknown suite {name!r}; available: {available_suites()}{extra}") from None
+    try:
+        suite = factory(tasks=list(tasks) if tasks is not None else None)
+    except Exception as exc:  # the plugin author's factory: any failure is reported as theirs
+        raise PluginLoadError(f"plugin suite {name!r} ({entry.target}) failed: {exc}") from exc
+    if not isinstance(suite, SuiteAdapter):
+        raise PluginLoadError(
+            f"plugin suite {name!r} ({entry.target}) returned {type(suite).__name__}, "
+            "not a provael.suites.base.SuiteAdapter"
+        )
+    return suite
+
+
+@dataclass(frozen=True)
+class SuiteListing:
+    """One built-in suite as ``list-suites`` and the MCP ``list_suites`` tool both show it.
+
+    Built once here so the two surfaces render the same answers rather than each recomputing them.
+    """
+
+    name: str
+    kind: str
+    status: str
+    ready_here: bool
+    scaffolding_note: str | None
+    gating_note: str | None
+    measured_evidence: str | None
+
+
+def suite_listing(name: str) -> SuiteListing:
+    """The :class:`SuiteListing` for the built-in suite ``name``."""
+    return SuiteListing(
+        name=name,
+        kind=suite_kind(name),
+        status=suite_status(name),
+        ready_here=suite_is_ready(name),
+        scaffolding_note=suite_scaffolding_note(name),
+        gating_note=suite_gating_note(name),
+        measured_evidence=MEASURED_SUITES.get(name),
+    )
 
 
 __all__ = [
@@ -270,12 +398,17 @@ __all__ = [
     "suite_gating_note",
     "REQUIRES_LEROBOT",
     "FIXTURE_SUITES",
+    "REMOTE_ENVIRONMENT_SUITES",
     "KIND_FIXTURE",
     "KIND_SIMULATOR",
     "SuiteAdapter",
+    "SuiteListing",
     "StubSuite",
     "available_suites",
+    "check_suite_attacks",
+    "check_suite_tasks",
     "suite_is_ready",
     "suite_kind",
     "make_suite",
+    "suite_listing",
 ]

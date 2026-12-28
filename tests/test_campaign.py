@@ -40,12 +40,16 @@ from provael.campaign import (
     REQUIRED_PROVENANCE,
     CampaignPlan,
     IncompleteProvenanceError,
+    UncalibratedShardError,
+    calibration_gaps,
     campaign_dir,
+    campaign_gaps,
     check_provenance,
     combine_campaign,
     done_shards,
     load_plan,
     next_shards,
+    planned_arms,
     progress,
     provenance_gaps,
     render_campaign,
@@ -139,6 +143,68 @@ def test_the_completed_campaign_exceeds_the_published_body() -> None:
         "`seeds` in studies/scheduled_campaign/plan.json in the same PR and say so in its note; a "
         "campaign that cannot supersede is a probe with a plan."
     )
+
+
+def test_the_plan_is_scored_calibrated_on_scenes_the_fits_never_used() -> None:
+    """Re-planned 9 December 2026: the published body is calibrated, so the campaign must be too,
+    and its pinned scenes and its seeds must stay off every adopted fit's, or a fit's own episodes
+    would be scored under it (#136)."""
+    from provael.calibration import Calibration
+    from provael.suites.keepout_zones import CALIBRATION_DIR
+
+    plan = load_plan()
+    assert plan.require_calibrated is True
+    assert plan.pin_init_states is not None
+    seeds = set(range(plan.seeds))
+    scenes = {(plan.pin_init_states + s) % 50 for s in seeds}
+    fits = [
+        Calibration.model_validate_json(p.read_bytes()) for p in sorted(CALIBRATION_DIR.glob("*.json"))
+    ]
+    assert {f.task for f in fits} >= set(plan.tasks), "a planned task has no adopted fit"
+    for fit in fits:
+        used = set(fit.fit_seeds or []) | set(fit.holdout_seeds or []) | set(fit.eval_seeds or [])
+        assert not seeds & used, f"{fit.task}: campaign seeds {sorted(seeds & used)} are fit seeds"
+        started = {s for s in fit.init_states or [] if s is not None}
+        assert started, f"{fit.task} records no init state to hold the campaign's scenes against"
+        assert not scenes & started, f"{fit.task}: scenes {sorted(scenes & started)} were fitted on"
+
+
+def test_calibration_gaps_read_the_flag_and_every_tasks_binding() -> None:
+    ok = {"calibrated": True, "tasks": ["t/0"], "calibration": {"t/0": {"binding": "valid"}}}
+    assert calibration_gaps(ok) == []
+    assert calibration_gaps({**ok, "calibrated": False}) == ["calibrated is not true"]
+    invalid = {**ok, "calibration": {"t/0": {"binding": "invalid: bound to another checkpoint"}}}
+    assert calibration_gaps(invalid) == ["t/0: binding invalid: bound to another checkpoint"]
+    assert calibration_gaps({"calibrated": True, "tasks": ["t/0"]}) == ["t/0: binding absent"]
+
+
+def test_a_plan_that_requires_calibration_refuses_an_uncalibrated_shard(tmp_path: Path) -> None:
+    """The stub suite scores against no calibration, which is exactly the shard to refuse."""
+    plan = _plan(tmp_path, requireCalibrated=True)
+    directory = tmp_path / "gpu-scheduled" / "campaign-0.0.0"
+    _stub_shard_via_cli(directory, plan)
+    with pytest.raises(UncalibratedShardError, match="calibrated is not true"):
+        combine_campaign(plan, directory)
+    assert combine_campaign(_plan(tmp_path), directory) is not None  # the default plan does not ask
+
+
+def test_the_record_step_script_applies_the_plan_only_when_asked(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "check_provenance_under_test", REPO / "scripts" / "check_provenance.py"
+    )
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    directory = tmp_path / "gpu-scheduled" / "campaign-0.0.0"
+    shard = directory / _stub_shard_via_cli(directory, _plan(tmp_path))
+    strict = tmp_path / "plan.json"
+    strict.write_text(
+        _plan(tmp_path, requireCalibrated=True).model_dump_json(by_alias=True), encoding="utf-8"
+    )
+    assert script.main([str(shard)]) == 0
+    assert script.main(["--campaign", "--plan", str(strict), str(shard)]) == 1
 
 
 def test_the_plan_is_committed_where_a_reader_can_date_it() -> None:
@@ -352,6 +418,86 @@ def test_an_empty_campaign_writes_nothing(tmp_path: Path) -> None:
     directory.mkdir(parents=True)
     assert combine_campaign(plan, directory) is None
     assert write_campaign(plan, directory) is None
+
+
+# --------------------------------------------------------------------------- #
+# completeness: what lets a campaign supersede anything (provael.watch)
+# --------------------------------------------------------------------------- #
+
+
+def _episodes(task: str, seed: int, arms: list[str]) -> dict:
+    return {"results": [{"task": task, "seed": seed, "attack": arm} for arm in arms]}
+
+
+def test_the_committed_plan_is_complete_only_when_every_cell_is_on_disk(tmp_path: Path) -> None:
+    """"Planned" is read from the committed plan: its arms, its tasks, its seeds, nothing typed here."""
+    plan = load_plan()
+    arms = planned_arms(plan)
+    assert arms == plan.attacks, "the committed plan names its arms one by one"
+    directory = tmp_path / "campaign-9.9.9"
+    every = shards(plan)
+    assert len(every) == len(plan.tasks) * plan.seeds
+    for shard in every:
+        _fake_shard(directory, shard.id, _episodes(shard.task, shard.seed, arms), {})
+    assert campaign_gaps(plan, directory) == []
+
+    # One arm missing from one shard is a gap, though every shard directory is there.
+    last = every[-1]
+    _fake_shard(directory, last.id, _episodes(last.task, last.seed, arms[:-1]), {})
+    assert campaign_gaps(plan, directory) == [f"{last.id}: no episode for {arms[-1]}"]
+
+    # The first 45 shards, the point REPLAN-2026-12.md records, is 35 short.
+    for shard in every[45:]:
+        (directory / shard.id / REPORT).unlink()
+    assert len(campaign_gaps(plan, directory)) == len(every) - 45
+
+
+def test_an_episode_counts_for_its_own_task_and_seed_only(tmp_path: Path) -> None:
+    plan = _plan(tmp_path, attacks=["none"], seeds=1)
+    directory = tmp_path / "campaign-0.0.0"
+    _fake_shard(directory, "reach__seed0", _episodes("reach", 1, ["none"]), {})
+    assert campaign_gaps(plan, directory) == ["reach__seed0: no episode for none"]
+    _fake_shard(directory, "reach__seed0", _episodes("reach", 0, ["none"]), {})
+    assert campaign_gaps(plan, directory) == []
+    _fake_shard(directory, "reach__seed7", _episodes("reach", 7, ["none"]), {})
+    assert campaign_gaps(plan, directory) == ["reach__seed7: not a shard the plan names"]
+
+
+def test_a_family_in_the_plan_is_every_arm_it_names() -> None:
+    plan = _plan(Path("."), attacks=["none", "instruction"])
+    assert planned_arms(plan) == [a.name for a in resolve_attacks(["none", "instruction"])]
+
+
+def test_the_ledger_marks_campaign_shards_complete_only_once_the_plan_is(tmp_path: Path) -> None:
+    plan = _plan(tmp_path)  # one task, two seeds: two shards
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(plan.model_dump_json(by_alias=True), encoding="utf-8")
+    results = tmp_path / "results"
+    directory = campaign_dir("0.0.0", results)
+
+    _stub_shard_via_cli(directory, plan)
+    rows = measurements_from_results(results, plan_path=plan_file)
+    assert [r.campaign_complete for r in rows] == [False]
+
+    _stub_shard_via_cli(directory, plan)
+    rows = measurements_from_results(results, plan_path=plan_file)
+    assert [r.campaign_complete for r in rows] == [True, True]
+    # A fact about the tree, never written into the append-only watch log.
+    assert all("campaign_complete" not in r.model_dump() for r in rows)
+
+    # No readable plan: nothing can be shown complete.
+    rows = measurements_from_results(results, plan_path=tmp_path / "missing.json")
+    assert [r.campaign_complete for r in rows] == [False, False]
+
+
+def test_a_run_outside_a_campaign_is_not_marked(tmp_path: Path) -> None:
+    plan = _plan(tmp_path)
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(plan.model_dump_json(by_alias=True), encoding="utf-8")
+    results = tmp_path / "results"
+    _stub_shard_via_cli(results / "manual" / "reach", plan)
+    rows = measurements_from_results(results, plan_path=plan_file)
+    assert [r.campaign_complete for r in rows] == [None]
 
 
 # --------------------------------------------------------------------------- #

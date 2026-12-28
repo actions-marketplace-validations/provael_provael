@@ -5,16 +5,16 @@
 Renamed from ``certify`` on 20 September 2026. The old name implied a certification this tool
 does not issue and contradicted "evidence, not certification" on every page that described it;
 Provael is not a notified body and a dossier is evidence INPUT to a conformity assessment.
-``certify`` stays as a hidden, deprecated alias — same options, same output, a warning on stderr
-— until 0.46.0, so a pinned CI job keeps working for two minor versions while it is renamed.
+``certify`` stayed as a hidden, deprecated alias (same options, same output, a warning on stderr)
+so a pinned CI job kept working while it was renamed. It was announced for removal in 0.46.0,
+missed that, and was removed in 0.50.0.
 """
 
 from __future__ import annotations
 
-import functools
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import typer
 from pydantic import ValidationError
@@ -22,14 +22,18 @@ from pydantic import ValidationError
 from provael import __version__
 from provael.calibration import load_calibrations
 from provael.certify import CertifyProfile, write_dossier
+from provael.cli._output import emit
 from provael.cli._shared import (
     _decide,
     _decision_for,
+    _decision_summary,
     _err,
     _fail,
     _git_commit,
     _load_protocol,
     _out,
+    _refuse_plugins,
+    _run_summary,
     _split_csv,
     app,
 )
@@ -43,6 +47,13 @@ from provael.report import (
 )
 from provael.runner import run
 from provael.types import ComponentProfile
+
+#: Why `dossier` (like `attest`) refuses a third-party plugin, whether named or found in a run.
+_PLUGIN_EVIDENCE_REFUSAL = (
+    "Signed or assurance evidence is not issued for an unverified third-party component in "
+    "this version; run it with `provael attack`, which names the plugin in "
+    "execution-manifest.json."
+)
 
 
 @app.command("dossier")
@@ -110,6 +121,8 @@ def dossier(
     Part A route for ML self-evolving-behaviour safety components; `--profile annex-iii` emits the
     Annex III EHSR pack. The HTML is the human artifact: open it and print / save as PDF.
     """
+    _refuse_plugins("dossier", policy, suite, _PLUGIN_EVIDENCE_REFUSAL, in_dir=in_dir)
+    written: list[Path] = []
     if in_dir is not None:
         try:
             artifact = ReportArtifact.read(in_dir)
@@ -137,7 +150,7 @@ def dossier(
             _fail(str(exc).strip('"'))
             return
         decision = _decide(report, acceptance)
-        write_report(report, out, decision)
+        written.extend(write_report(report, out, decision))
         artifact = ReportArtifact.read(out)  # the dossier's statement binds what is on disk
 
     component: ComponentProfile | None = None
@@ -176,6 +189,11 @@ def dossier(
         include_crosswalk=include_crosswalk, mitigation=mitigation_report, decision=decision,
     )
 
+    emit({
+        "profile": profile.value, "issued_at": issued_at, "commit": stamp,
+        "written": [*written, paths["json"], paths["oscal"], paths["html"]],
+        "summary": _run_summary(report), "decision": _decision_summary(decision),
+    })
     render_summary(report, _out)
     _out.print("\n[bold]Conformity-assessment evidence dossier[/bold]")
     _out.print(f"  profile   : {profile.value}")
@@ -199,17 +217,5 @@ def dossier(
     if report.policy == "stub" or report.suite == "stub":
         _err.print(
             "[yellow]note:[/yellow] stub numbers are properties of the deterministic fixture, "
-            "not a real VLA. Certify a real run for a transfer measurement."
+            "not a real VLA. Build the dossier from a real run for a transfer measurement."
         )
-
-
-@app.command("certify", hidden=True, deprecated=True)
-@functools.wraps(dossier)
-def certify(*args: Any, **kwargs: Any) -> None:
-    """Deprecated alias of `dossier` (removed in 0.46.0)."""
-    _err.print(
-        "[yellow]deprecated:[/yellow] `provael certify` is now `provael dossier` — same options, "
-        "same output. The old name implied a certification this tool does not issue; it keeps "
-        "working until 0.46.0 and then goes away."
-    )
-    dossier(*args, **kwargs)

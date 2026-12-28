@@ -22,7 +22,8 @@ PY := uv run python
 	check-links check-leaderboard check-issue-labels check-audit-allowlist gen-registry gen-schemas \
 	check-measurement-ledger gen-measurement-ledger check-release gen-release \
 	check-campaign gen-campaign check-provenance check-delivery-pack gen-delivery-pack \
-	hooks check-dco
+	check-cli-surface gen-cli-surface check-cli-reference gen-cli-reference check-vex gen-vex hooks check-dco check-report-json-reference gen-report-json-reference \
+	check-reproducible-wheel
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -47,15 +48,24 @@ test: ## pytest (GPU/LIBERO integration tests auto-skip)
 
 check: lint typecheck test ## The full pre-push gate
 
+check-reproducible-wheel: ## Build the wheel twice (SOURCE_DATE_EPOCH, two time zones); fail unless identical
+	$(PY) scripts/check_reproducible_wheel.py
+
 # ── Documentation integrity ──────────────────────────────────────────────────
 
-check-docs: check-doc-counts check-measurement-ledger check-release check-publish-freshness check-campaign check-delivery-pack check-links ## Every doc gate that runs offline
+check-docs: check-doc-counts check-measurement-ledger check-release check-publish-freshness check-campaign check-delivery-pack check-cli-reference check-report-json-reference check-vex check-links ## Every doc gate that runs offline
 
-check-delivery-pack: ## Fail if the reference delivery pack would change when regenerated
+check-delivery-pack: ## Fail if either reference delivery pack would change when regenerated
 	$(PY) scripts/gen_delivery_pack.py --check
 
-gen-delivery-pack: ## Regenerate examples/delivery-pack from the published body
+gen-delivery-pack: ## Regenerate examples/delivery-pack (the calibrated run; 14 September as history)
 	$(PY) scripts/gen_delivery_pack.py
+
+check-report-json-reference: ## Fail if docs/report-json.md is stale against the report models
+	$(PY) scripts/gen_report_json_reference.py --check
+
+gen-report-json-reference: ## Rewrite docs/report-json.md from the report models
+	$(PY) scripts/gen_report_json_reference.py
 
 check-doc-counts: ## Fail if a generated inventory line is stale
 	$(PY) scripts/gen_doc_counts.py --check
@@ -75,8 +85,24 @@ check-cli-surface: ## Fail if `provael --help` differs from the committed snapsh
 gen-cli-surface: ## Rewrite the CLI surface snapshot (adopter-visible: say so in the commit)
 	uv run python scripts/gen_cli_surface.py
 
+# The same `--check` tests/test_cli_reference.py calls; docs/cli.md is rendered from the data
+# gen-cli-surface snapshots, so a change to `provael --help` usually moves both.
+check-cli-reference: ## Fail if docs/cli.md disagrees with `provael --help`
+	$(PY) scripts/gen_cli_reference.py --check
+
+gen-cli-reference: ## Rewrite docs/cli.md, the CLI reference, from `provael --help`
+	$(PY) scripts/gen_cli_reference.py
+
 gen-release: ## Rewrite watch/release.json from provael.__version__
 	$(PY) scripts/gen_release_artifact.py
+
+# The VEX check stays clock-free here, as tests/test_vex.py runs it. release.yml adds
+# --refuse-lapsed-review, which reads today's date, so it lives there and not in check-docs.
+check-vex: ## Fail if vex/provael.openvex.json disagrees with the allow-list or the version
+	$(PY) scripts/gen_vex.py --check
+
+gen-vex: ## Rewrite vex/provael.openvex.json from .github/pip-audit-extras-allowlist.toml
+	$(PY) scripts/gen_vex.py
 
 gen-publish-freshness: ## Rewrite watch/publish-freshness.json from the version and the ledger
 	$(PY) scripts/gen_publish_freshness_artifact.py

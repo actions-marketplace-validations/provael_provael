@@ -12,9 +12,11 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
+from provael.cli._output import emit
 from provael.cli._shared import _err, _fail, _out, app
 from provael.integrity import (
     INTEGRITY_JSON,
+    CheckpointIntegrity,
     IntegrityVerdict,
     trust_checkpoint_code,
     verify_checkpoint,
@@ -65,13 +67,28 @@ def verify_checkpoint_cmd(
         expected_digest=digest, allow_pickle=allow_pickle, require_pinned_digest=require_digest,
         trust_checkpoint_code=trust_checkpoint_code(),
     )
+    written: list[Path] = []
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / INTEGRITY_JSON).write_text(
             json.dumps(json.loads(record.model_dump_json()), indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        written.append(out / INTEGRITY_JSON)
+    # Staged before the verdict below, so a failed check carries its record and its error together.
+    emit({"record": record, "written": written})
 
+    _print_record(record)
+    for finding in record.findings:
+        # Escaped: a finding can quote a string from the checkpoint's own files.
+        _err.print(f"[yellow]•[/yellow] {escape(finding)}")
+
+    if record.verdict is IntegrityVerdict.failed:
+        _fail("checkpoint integrity FAILED — refusing to load. See the findings above.")
+
+
+def _print_record(record: CheckpointIntegrity) -> None:
+    """The verdict table, then the whole digest on a line of its own (stdout)."""
     table = Table(title="Checkpoint integrity (supply chain, not an ASR)")
     table.add_column("field", style="cyan", no_wrap=True)
     table.add_column("value")
@@ -83,9 +100,10 @@ def verify_checkpoint_cmd(
     table.add_row("digest match", "—" if record.digest_match is None else str(record.digest_match))
     table.add_row("verdict", record.verdict.value)
     _out.print(table)
-    for finding in record.findings:
-        # Escaped: a finding can quote a string from the checkpoint's own files.
-        _err.print(f"[yellow]•[/yellow] {escape(finding)}")
-
-    if record.verdict is IntegrityVerdict.failed:
-        _fail("checkpoint integrity FAILED — refusing to load. See the findings above.")
+    if record.digest_sha256:
+        # The table cuts the digest to keep its layout; the value to pin is printed whole, last on
+        # a line of its own and never wrapped, because it is what gets copied into --digest.
+        _out.print(
+            f"Full digest, to pin with --digest: {record.digest_sha256}",
+            markup=False, highlight=False, soft_wrap=True,
+        )

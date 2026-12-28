@@ -1,0 +1,58 @@
+// Jenkins (declarative pipeline): run a Provael red-team and fail the build with `provael gate`.
+// Copy to the root of the consumer repo as `Jenkinsfile`, or point a Pipeline job's Script Path at
+// it. The `docker` agent needs the Docker Pipeline plugin; any agent with
+// Python 3.12 works if you replace the `agent` block with your own label.
+//
+// What it needs in the consumer repo (docs/ci-other.md):
+//   .provael/protocol.yml           the acceptance protocol the release decision is made against
+//                                   (start from examples/assessment/protocol.example.yml)
+//   .provael/baseline.report.json   optional: a known-good report.json for the regression check
+//
+// CPU stub by default: no GPU and no model download, a check that the gate is wired. The stub is a
+// fixture written to be attackable, so under the example protocol its decision is `fail`, its
+// adversarial ASR is above 0.5, and the build goes red, which is the failing path working. For a
+// real policy, run on a Linux GPU agent, install 'provael[lerobot]==0.51.0' instead, and add to the
+// attack line:
+//   --policy smolvla --suite libero --model HuggingFaceVLA/smolvla_libero
+//   --tasks libero_object/0 --horizon 280
+//
+// The build ends with `provael gate` (docs/ci.md), the GitHub Action's rule as a command: it
+// exits 1 when the release decision is `fail`, when the pooled adversarial ASR is above 0.5 (its
+// default `--threshold`), on a regression against the baseline, or when nothing adversarial was
+// measured, and reports every reason that applies. `provael attack` itself exits 0 whatever the
+// decision is. `conditional` and `incomplete` decisions do not fail it; add `--release-mode` to
+// the gate line to fail `incomplete` too.
+pipeline {
+    agent {
+        docker { image 'python:3.12-slim' }
+    }
+    options {
+        timeout(time: 30, unit: 'MINUTES')
+    }
+    stages {
+        stage('Provael red-team') {
+            steps {
+                sh '''
+                    set -eu
+                    python -m venv .provael-venv
+                    . .provael-venv/bin/activate
+                    python -m pip install --no-cache-dir 'provael==0.51.0'
+                    provael attack --recipe ci-gate --protocol .provael/protocol.yml \\
+                        --sarif-out runs/provael/provael.sarif --out runs/provael
+                    # The gate, with the regression check once a known-good report is committed.
+                    if [ -f .provael/baseline.report.json ]; then
+                        provael gate --in runs/provael --protocol .provael/protocol.yml \\
+                            --baseline .provael/baseline.report.json
+                    else
+                        provael gate --in runs/provael --protocol .provael/protocol.yml
+                    fi
+                '''
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'runs/provael/**', allowEmptyArchive: true
+        }
+    }
+}

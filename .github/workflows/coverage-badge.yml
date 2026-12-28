@@ -30,7 +30,11 @@ concurrency:
 jobs:
   badge:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25, not 15 (13 December 2026), for the reason ci.yml's test job moved on 8 December: the
+    # suites that walk results/** parse proof 1's schema-9 reports, and the full run with coverage
+    # now takes longer than 15 minutes. It was cancelled at the 15-minute mark inside "Measure
+    # coverage" on every push from 12 December 20:18 UTC, so the badge stopped updating.
+    timeout-minutes: 25
     permissions:
       contents: write # commits the regenerated badge JSON
     steps:
@@ -51,17 +55,20 @@ jobs:
           fi
       - name: Mint the bot App token
         id: bot
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.PROVAEL_BOT_APP_ID }}
           private-key: ${{ secrets.PROVAEL_BOT_PRIVATE_KEY }}
+          # Contents alone: this job checks out and pushes, nothing more. With no permission-*
+          # input the token carries every scope the App is ever granted (zizmor: github-app).
+          permission-contents: write
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           token: ${{ steps.bot.outputs.token }}  # the App token; see the steps above
           persist-credentials: true # the commit below pushes; same pattern as freshness.yml
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 

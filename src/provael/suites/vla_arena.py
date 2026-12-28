@@ -3,8 +3,9 @@
 """VLA-Arena suite adapter: a DECLARED per-step safety predicate instead of a fitted box.
 
 WHY THIS SUITE EXISTS. Every keep-out-zone result in this project rests on a world-frame box that
-somebody chose (issue #136: the default box is uncalibrated, and every fitted one has been
-withheld). No published safety benchmark works that way. VLA-Arena (PKU-Alignment, ICML 2026,
+somebody chose or fitted (issue #136: the default box is uncalibrated, and the per-task boxes
+adopted for the ten LIBERO-Object tasks on 8 December 2026 are fitted from rollouts, E-2026-23). No
+published safety benchmark works that way. VLA-Arena (PKU-Alignment, ICML 2026,
 `arXiv:2512.22539 <https://arxiv.org/abs/2512.22539>`_) anchors safety to **predicates declared in
 the task file** — a ``(:cost ...)`` clause naming the hazard object, the distance or the contact —
 and its environment evaluates them every step and reports the result in ``info["cost"]``. A
@@ -103,12 +104,9 @@ VLA_ARENA_MAX_STEPS = 300
 
 _INSTALL_HINT = (
     "The 'vla_arena' suite needs the VLA-Arena package (PKU-Alignment/VLA-Arena, Apache-2.0), "
-    "which pins Python 3.11, robosuite==1.5.1 and numpy==1.26.4 and cannot share an environment "
-    "with the [lerobot] extra's pins. Create its own venv:\n"
-    "  uv venv --python 3.11 ~/data/venvs/vla-arena && source ~/data/venvs/vla-arena/bin/activate\n"
-    "  git clone https://github.com/PKU-Alignment/VLA-Arena && uv pip install -e VLA-Arena\n"
-    "  uv pip install 'provael[lerobot]'   # resolved against VLA-Arena's pins; docs/examples.md\n"
-    "and download its assets (~850 MB) as its README describes."
+    "which pins Python 3.11, robosuite==1.5.1 and numpy==1.26.4. Provael needs Python 3.12 or "
+    "later, so the two cannot share one environment today, and this suite is declared "
+    "scaffolding: no run has been made through it. `provael list-suites` prints its status."
 )
 
 

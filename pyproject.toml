@@ -28,12 +28,15 @@ keywords = [
     "lerobot",
 ]
 classifiers = [
-    # 4 - Beta, not 3 - Alpha: the API has been stable across the release series, the CLI is
-    # documented and adopted through four surfaces (package, Action, pre-commit hook, container),
-    # and "Alpha" reads to an evaluator as "do not depend on this yet", which is the one audience
-    # this package is trying to reach. Not 5 - Production/Stable: the real-model path is measured on
-    # one policy and one suite, and saying otherwise here would be the same overclaim the tool exists
-    # to catch.
+    # 4 - Beta, not 3 - Alpha: the CLI is documented and adopted through four surfaces (package,
+    # Action, pre-commit hook, container), the names in `provael.__all__` are held by
+    # tests/test_public_api.py since 0.39.4 (each resolves, and docs/python-api.md documents exactly
+    # them), and "Alpha" reads to an evaluator as "do not depend on this yet", which is the one
+    # audience this package is trying to reach. That test holds names, not signatures or behaviour,
+    # and the CLI and the report formats have changed in minors (docs/support-policy.md). Not
+    # 5 - Production/Stable: the real-model path is measured on one policy and one suite, and saying
+    # otherwise here would be the same overclaim the tool exists to catch. Measuring it beyond one
+    # policy and one suite is the support policy's condition for 1.0.
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
@@ -86,35 +89,54 @@ Security = "https://www.provael.com/security/"
 [project.scripts]
 provael = "provael.cli:app"
 
+# Inspect AI finds `provael/redteam` here: it loads every module in this group when it starts, and
+# resolves `inspect eval provael/<task>` through the entry point named `provael`
+# (inspect_ai 0.3.297, _util/entrypoints.py). Nothing loads it without inspect-ai installed.
+[project.entry-points.inspect_ai]
+provael = "provael.inspect_eval.task"
+
 # Optional extra. Kept OUT of the default install so the core stays CPU-only and
 # CI never pulls a GPU/ML stack. SmolVLA needs lerobot's own [smolvla] extra
 # (transformers) — verified by introspection: base lerobot raises
 # "No module named 'transformers'" on importing SmolVLAPolicy. The LIBERO simulator
 # additionally needs lerobot[libero] (Part 2).
 #
-# The 0.5.1 pin is held deliberately, not merely stale: lerobot_adapter.py's per-step rollout was
-# read off lerobot's own evaluator for exactly this version ("read, not guessed"), and 0.6.0 moved
-# import paths, split the dataset/training deps into new extras and raised the torch floor. Bumping
-# it therefore requires re-reading those call signatures and re-running the PROVAEL_INTEGRATION=1
-# lane on a GPU box — not a version-string edit. lerobot 0.6.0 (6 Jul 2026) and 0.6.1 (3 Aug 2026)
-# are both published on PyPI; pin only against a published release. The policy types and
-# processor steps provael.integrity lets a checkpoint use were also read in 0.5.1, so a bump
-# re-reads them too.
+# The pin is exact on purpose: lerobot_adapter.py's per-step rollout is read off lerobot's own
+# evaluator for exactly this version ("read, not guessed"). 0.7.0 (5 Nov 2026) replaced 0.5.1 after
+# a re-read: make_env now returns lerobot.sim.LocalVectorEnv with canonical observations, the
+# LIBERO env moved to lerobot.sim.integrations, its config's 360-pixel camera now reaches the
+# simulator (the suite pins 256, what every committed run saw), make_policy no longer checks a
+# checkpoint against the env (validate_checkpoint does), and torch from PyPI is CUDA 13 (driver
+# >= 580.65). 0.7.1 (10 Dec 2026) replaced 0.7.0 on 11 Dec 2026 for its caller consent (#5384):
+# PreTrainedConfig.from_pretrained and make_pre_post_processors take a trust_remote_code that no
+# saved file can turn on, and the adapter passes it as true only for a checkpoint provael.integrity
+# refused and the operator loaded under PROVAEL_TRUST_CHECKPOINT_CODE=1. Its make_env no longer
+# fills the env config's features (the LIBERO suite reads them off the descriptor), and its
+# [libero] extra needs hf-libero>=0.1.5, whose package files are 0.1.4's byte for byte. The lock
+# holds hf-libero at 0.1.5: 0.1.6 caps mujoco below 3.4.0, which would move the simulator off the
+# 3.8.1 the calibrated control run recorded. A bump re-reads those call signatures, the policy
+# types and processor steps
+# provael.integrity lets a checkpoint use, and re-runs the PROVAEL_INTEGRATION=1 lane on a GPU box
+# before any result is published on the new stack; it is not a version-string edit. Pin only
+# against a published release.
 [project.optional-dependencies]
 # smolvla -> the policy (transformers); libero -> the simulator (Part 2 above). Both ride this one
 # GPU extra so a single `pip install 'provael[lerobot]'` gives the full real SmolVLA x LIBERO path.
-lerobot = ["lerobot[smolvla,libero]==0.5.1"]
+lerobot = ["lerobot[smolvla,libero]==0.7.1", "imageio[ffmpeg]>=2.34.0,<3.0.0"]
 # SO-ARM101 (SO-101) hardware, for the pre-registered sim-to-real study. DELIBERATELY SEPARATE from
 # [lerobot] rather than folded into it: `feetech` is the STS3215 servo-bus driver, and the sim path
 # must never pull motor drivers it has no use for — someone installing provael to red-team a policy
-# in simulation should not end up with a package that can address a motor bus.
+# in simulation should not end up with a package that can address a motor bus. lerobot 0.7.x drives
+# that bus through rustypot (0.5.1 used feetech-servo-sdk) and moved what its record and teleop
+# tools need (deepdiff, pynput, pyserial) out of its core into its own `hardware` extra, so both
+# are requested: without `hardware`, lerobot-record stops at its deepdiff check.
 #
-# THIS EXTRA ADDS NO ROBOT-CONTROL CODE TO PROVAEL, and provael ships none. provael scores; it does
-# not actuate. The extra exists so that on the day an arm arrives, `pip install 'provael[hardware]'`
+# THIS EXTRA ADDS NO ROBOT-CONTROL CODE TO PROVAEL. The one route that can publish an action to a
+# robot is `--suite rosbridge`, in [remote]; this extra does not touch it. The extra exists so that on the day an arm arrives, `pip install 'provael[hardware]'`
 # gives the operator LeRobot's own SO-101 teleop/record tooling on the same interpreter and the same
 # pinned version as the policy — instead of a second environment resolved under time pressure with a
 # robot on the bench. See results/hardware/README.md and SAFETY.md.
-hardware = ["lerobot[smolvla,libero,feetech]==0.5.1"]
+hardware = ["lerobot[smolvla,libero,feetech,hardware]==0.7.1", "imageio[ffmpeg]>=2.34.0,<3.0.0"]
 # OpenVLA / OpenVLA-OFT via Hugging Face transformers (the non-LeRobot, model-agnostic path).
 # GPU-only; pulled in explicitly by the user, never by the default install or CPU CI.
 openvla = ["transformers>=4.40", "torch", "timm", "accelerate", "pillow>=13.0"]
@@ -122,6 +144,32 @@ openvla = ["transformers>=4.40", "torch", "timm", "accelerate", "pillow>=13.0"]
 # a separate GPU policy server, so this extra pulls no torch/JAX. The cross-architecture-transfer
 # backend. Never pulled by the default install or CPU CI.
 openpi = ["openpi-client>=0.1.2"]
+# The policy server protocol (docs/policy-server-protocol.md): the `remote` policy and `provael
+# check-server`, a client for a policy that runs in another process or language. Two small CPU
+# packages with no numpy pin of their own, so it installs beside [lerobot], which [openpi] cannot
+# (openpi-client pins numpy<2). The wire encoding is openpi's, so an openpi policy server can serve
+# it; the client is Provael's own, so no openpi package is needed. 15.0 is the first websockets
+# whose threading client takes `ping_interval`, which the client turns off (see remote.py).
+remote = ["msgpack>=1.0.5", "websockets>=15.0"]
+# A policy exported to ONNX, run in this process on the CPU through ONNX Runtime (`--policy onnx`,
+# docs/deployed-artifact.md): the artifact a team ships rather than its training checkpoint. No
+# torch. onnxruntime (MIT) runs the graph; protobuf (BSD-3-Clause, already an onnxruntime
+# dependency, named because the adapter imports it) reads the graph's tensors first, so an
+# external-data path that leaves the model's directory is refused before ONNX Runtime opens
+# anything. The `onnx` package is deliberately not used: every release of it without open
+# advisories (1.22 on) needs numpy>=2.1 on Python 3.13, which [openpi]'s numpy<2 cannot share a
+# lock with. The onnxruntime floor is the version the adapter was tested on, not a known minimum;
+# protobuf's is onnxruntime's own. onnxruntime publishes macOS wheels for arm64 only, so an Intel
+# Mac cannot install this extra.
+onnx = ["onnxruntime>=1.32", "protobuf>=4.25.8"]
+# A client for LeRobot 0.7's own policy server, `lerobot-policy-server` (`--policy lerobot-server`,
+# docs/lerobot-policy-server.md), over Zenoh. eclipse-zenoh (EPL-2.0 OR Apache-2.0) is the Zenoh
+# binding, one abi3 wheel per platform with no Python dependencies; msgpack is the codec. Both ranges
+# are LeRobot's own `remote` extra (pyproject.toml at v0.7.1), so the client gets the Zenoh range
+# LeRobot's server is built against. No lerobot, no torch: the wire format is Provael's
+# transcription, so the extra installs beside [lerobot] and beside [openpi]. Never pulled by the
+# default install; the dev group pulls the binding so CI's test jobs run the client over real Zenoh.
+lerobot-server = ["eclipse-zenoh>=1.9.0,<1.11.0", "msgpack>=1.1.0,<2.0.0"]
 # Cryptographic signing/verification for `provael attest`. Kept OUT of the default install so the
 # free core stays 6 light deps; `attest` prints a clear install hint when it is missing. The dev
 # group also pulls it so CI exercises the real Ed25519 sign/verify path (pure CPU, deterministic).
@@ -134,6 +182,32 @@ attest = ["cryptography>=50"]
 # 'provael[hosted]'` yields a server whose signing endpoint fails at request time rather than at
 # install time. Keep the bound in step with the `attest` extra above.
 hosted = ["fastapi>=0.110", "uvicorn>=0.27", "cryptography>=50"]
+# `provael mcp`: a READ-ONLY Model Context Protocol server over stdio, built on the official MCP
+# Python SDK (MIT). Kept OUT of the default install: the SDK brings an HTTP stack (starlette,
+# uvicorn, httpx) that the stdio server never starts, and the free core stays 6 light deps. The
+# dev group also pulls it, so CI enumerates the tools the server actually registers rather than
+# skipping the read-only allow-list test.
+mcp = ["mcp>=2.3"]
+# `provael export --format lerobot-dataset` (docs/lerobot-dataset.md): a run written as a
+# LeRobotDataset v3.0, whose tables are Parquet. pyarrow (Apache-2.0) writes them, imported lazily;
+# the free core stays 6 light deps. The floor is the version the export was tested on (and the one
+# lerobot 0.7.0 and 0.7.1 resolve to in this lock), not a known minimum: the output's bytes are
+# pinned per pyarrow version, which meta/provael_manifest.json records.
+dataset = ["pyarrow>=24.0"]
+# `provael export --format mcap` (docs/mcap.md): a run's steps written as one MCAP file, the
+# container rosbag2 records to by default and Foxglove opens. Foxglove's mcap library (MIT) writes
+# it, imported lazily, and brings lz4 (BSD) and zstandard (BSD-3-Clause), which compresses the
+# chunks. An extra of its own rather than [dataset]: an MCAP user needs no pyarrow, a LeRobotDataset
+# user no MCAP writer, and each extra names the one format it enables. The range is the 1.x line
+# whose writer was read and tested (1.7.0, the floor); the file's bytes are pinned per mcap and
+# zstandard version, which its metadata records.
+mcap = ["mcap>=1.7.0,<2.0.0"]
+# `inspect eval provael/redteam` and `provael export --format inspect-eval` (docs/inspect.md): the
+# UK AISI's Inspect AI (MIT), imported only by provael.inspect_eval's task and export modules. Kept
+# OUT of the default install: it brings an async HTTP and model-provider stack (aiohttp, httpx,
+# s3fs, tiktoken, textual) the CPU core never needs. The floor is the release whose source the
+# task and the export were written against; the ceiling holds the 0.3 log and registry APIs read.
+inspect = ["inspect-ai>=0.3.297,<0.4"]
 
 [dependency-groups]
 dev = [
@@ -146,6 +220,47 @@ dev = [
     # Pulled into dev/CI so the real Ed25519 sign/verify path in `provael attest` is exercised
     # (CPU, deterministic). End users get it via the `attest` optional extra, not the base install.
     "cryptography>=50",
+    # The same arrangement for the `remote` extra: CI runs the remote policy client and `provael
+    # check-server` against the reference stub server (examples/remote-policy/) over a real localhost
+    # websocket, instead of skipping them. End users get both via `provael[remote]`.
+    "msgpack>=1.0.5",
+    "websockets>=15.0",
+    # Pulled into dev/CI for the same reason: the test that enumerates the tools `provael mcp`
+    # registers, and asserts they are exactly the read-only allow-list, needs the real SDK. End
+    # users get it via the `mcp` optional extra, not the base install.
+    "mcp>=2.3",
+    # The same arrangement for the `onnx` extra: CI runs `--policy onnx` on the tiny graphs under
+    # tests/fixtures/onnx/ through the real ONNX Runtime, instead of skipping. End users get it via
+    # `provael[onnx]`; protobuf arrives with onnxruntime. The marker keeps `uv sync` working on an
+    # Intel Mac, where onnxruntime has no wheel; the ONNX tests skip there.
+    "onnxruntime>=1.32; sys_platform != 'darwin' or platform_machine == 'arm64'",
+    # The same arrangement for the `dataset` extra: CI writes a LeRobotDataset from stub runs and a
+    # committed run and reads the Parquet back, instead of skipping. End users get it via
+    # `provael[dataset]`.
+    "pyarrow>=24.0",
+    # The same arrangement for the `lerobot-server` extra: CI runs `--policy lerobot-server` against
+    # the fake LeRobot server behind a real Zenoh session on loopback, instead of skipping.
+    # End users get it via `provael[lerobot-server]`; its msgpack is the one above.
+    "eclipse-zenoh>=1.9.0,<1.11.0",
+    # The same arrangement for the `mcap` extra: CI writes MCAP files from stub runs and a committed
+    # run and reads them back with the library's own reader, instead of skipping. End users get it
+    # via `provael[mcap]`.
+    "mcap>=1.7.0,<2.0.0",
+    # The same arrangement for the `inspect` extra: CI runs `inspect eval provael/redteam` on the
+    # stub and reads the log back with inspect_ai's own reader, and round-trips the `.eval` export,
+    # instead of skipping. End users get it via `provael[inspect]`.
+    "inspect-ai>=0.3.297,<0.4",
+    # Test-only readers for two outside formats, so CI reads Provael's output with each format's
+    # own library instead of only a schema: the in-toto project's Python bindings parse and
+    # validate every in-toto Test Result Statement (`report --format in-toto-test-result`), and
+    # the SPDX project's generated bindings read and re-write every SPDX 3.0.1 document (`report
+    # --format spdx-ai`). Neither is an extra: emitting either format needs no dependency.
+    "in-toto-attestation>=0.9.3,<0.10",
+    "spdx-python-model>=0.0.6,<0.1",
+    # Coverage-guided fuzzing of the file parsers (fuzz/, CI's `fuzz` job). Atheris publishes wheels
+    # for Linux x86_64 only and no sdist, so the marker keeps `uv sync` working everywhere else;
+    # tests/test_fuzz_targets.py replays the same targets without the engine.
+    "atheris>=3.1; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 # Docs site tooling — NOT installed by the default `uv sync` / CPU CI. Build with
 # `uv run --group docs mkdocs build --strict`.
@@ -165,6 +280,11 @@ docs = [
     # would need docs.provael.com fronted by a proxy; until then the docs smoke check asserts the
     # stub's body names its lowercase target.
     "mkdocs-redirects",
+    # Renders docs/api-reference.md from the source at build time (griffe, static analysis), so the
+    # Python API reference cannot describe code that has moved. Checked when added: the lock gained
+    # griffelib, mkdocs-autorefs, mkdocstrings and mkdocstrings-python and nothing else moved, and
+    # `uv export --no-dev --no-emit-project` (the runtime set) was byte-identical before and after.
+    "mkdocstrings[python]",
 ]
 
 # The `lerobot` and `openpi` extras are mutually exclusive: lerobot pins numpy>=2.0 while
@@ -191,6 +311,13 @@ packages = ["src/provael"]
 minversion = "7.0"
 testpaths = ["tests"]
 addopts = "-ra"
+# A Provael deprecation warning (src/provael/_deprecations.py) is an error anywhere a test does not
+# expect it with `pytest.warns`: Provael's own code must never call a name it deprecates (support
+# policy, rule 3), and a test that does so by accident should fail rather than print a warning.
+# Matched on the text every such warning starts with, so no other library's warning is affected.
+filterwarnings = [
+    "error:provael\\.[\\w.]+ is deprecated and will be removed:DeprecationWarning",
+]
 
 [tool.coverage.run]
 source = ["src/provael"]
@@ -242,6 +369,9 @@ ignore = []
 # and no user-supplied input. S603/S607 are about untrusted input and PATH ambiguity; pinning
 # absolute paths here would make the examples less portable and no safer.
 "examples/*" = ["S101", "S110", "S603", "S607"]
+# MicroPython, not CPython: %-formatting is the one string formatting every MicroPython port has,
+# so the f-strings UP031 asks for are not a safe rewrite on the Pico this file runs on.
+"examples/so101-bench/ina226_pico.py" = ["UP031"]
 "scripts/*" = ["S603", "S607"]
 
 [tool.mypy]
@@ -261,9 +391,20 @@ plugins = ["pydantic.mypy"]
 # cryptography is guarded (lazy) in attest.py and only present via the dev group / attest extra.
 module = [
     "lerobot.*", "torch", "libero.*", "transformers.*", "cryptography.*",
+    # The MCP SDK, imported lazily by provael.mcp_server behind the [mcp] extra.
+    "mcp.*", "mcp_types.*",
     # Optional too: only the offline-observation loader imports it, behind a gated call path.
     "huggingface_hub",
     "fastapi.*", "uvicorn.*", "openpi_client.*",
+    # The [remote] extra, imported lazily by provael.policies.remote*. msgpack ships no type
+    # information; websockets does, and is checked wherever it is installed (the dev group has it).
+    "msgpack", "websockets.*",
+    # The [onnx] extra, imported lazily by provael.policies.onnx_adapter. Neither onnxruntime nor
+    # protobuf ships type information (protobuf's stubs are the separate types-protobuf).
+    "onnxruntime.*", "google.protobuf.*",
+    # The [lerobot-server] extra, imported lazily by provael.policies.lerobot_server_protocol. The
+    # dev group installs it; the override keeps mypy passing in an environment without it.
+    "zenoh",
     # Episode video (provael.video) writes MP4 through imageio's ffmpeg plugin, lazily; both ship
     # with the [lerobot] extra and neither with the CPU core.
     "imageio.*",
@@ -272,6 +413,16 @@ module = [
     # gymnasium arrives with the [lerobot] extra; the LIBERO adapter's fixed-horizon step batches
     # an observation through it lazily, the way lerobot's vector env does.
     "gymnasium.*",
+    # pyserial arrives with the [hardware] extra (lerobot's feetech and hardware extras); the
+    # power-trace recorder (provael.power_trace) imports it lazily, and it ships no type stubs.
+    "serial",
+    # The [dataset] extra, imported lazily by provael.lerobot_dataset; pyarrow ships no type
+    # information of its own.
+    "pyarrow", "pyarrow.*",
+    # The [mcap] extra, imported lazily by provael.mcap_export, with the zstandard it brings (read
+    # for its version). Both ship type information and the dev group installs them; the override
+    # keeps mypy passing in an environment without them.
+    "mcap", "mcap.*", "zstandard",
 ]
 ignore_missing_imports = true
 

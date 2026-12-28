@@ -10,6 +10,9 @@ and turns it into a **tamper-evident, dated, offline-verifiable bundle** — the
 a customer's security team, or an insurer keeps on file. It re-runs nothing: it reuses
 `report.json`, exactly like the compliance export, so the whole path is CPU/stub-runnable.
 
+This page is about attesting *your* runs. To check Provael's own release files and container image,
+see [Verify a release](verify-release.md).
+
 ## What the bundle proves (and what it does not)
 
 | It proves | It does not prove |
@@ -51,9 +54,79 @@ provael attest --in runs/calib --out runs/attest
 # Sign with your organisation key instead of an ephemeral one
 provael attest --in runs/calib --key org-ed25519.pem --out runs/attest
 
-# Verify offline — recomputes the digests and checks the signature; --report checks the file too
-provael attest --verify runs/attest/attestation.json --pubkey runs/attest/attestation.pub \
+# Check integrity offline: recomputes the digests, and --report checks the file too. This is
+# integrity only; it does not establish who signed the bundle, and says so. --report names the
+# report.json the bundle was issued from: runs/attest/report.json after the first command above,
+# runs/calib/report.json after the other two.
+provael attest --verify runs/attest/attestation.json --integrity-only \
   --report runs/attest/report.json
+
+# Strict verification also checks the signature and needs a trust store holding the signer's
+# key: a valid signature from a key outside it is UNTRUSTED (exit 6). --pubkey alone is not one.
+provael attest --verify runs/attest/attestation.json --trust-store trust.json \
+  --report runs/attest/report.json
+```
+
+`attest` prints the integrity-only command for the bundle it just wrote, and, for a signed
+bundle, how to build the trust store strict verification needs.
+
+## Build a trust store
+
+!!! note "New in 0.49.0"
+    `provael trust-key` is new in 0.49.0. With 0.48.0 or earlier, write the file by hand in the
+    shape shown at the end of this section.
+
+A trust store lists the signers whose keys you have decided to trust. `provael trust-key` adds one
+key to it, creating the file when it does not exist:
+
+```bash
+provael trust-key --pubkey example-org-ed25519.pub --trust-store trust.json \
+  --subject "Example Org release key"
+```
+
+It prints the key's keyid, and every run says the same thing: **adding a key records your
+decision to trust it. It does not establish that the key is the right one.** Nothing in Provael
+can tell you whose key a file holds. Before you add a key, get its keyid from its owner over a
+channel you already trust (in person, on a call, or on a page of theirs you already rely on), and
+compare it with the keyid `trust-key` prints. A public key that arrived next to the bundle it
+signed, such as the `attestation.pub` an ephemeral-key bundle carries, proves only that the bundle
+is intact: anyone who could replace the bundle could replace that file too.
+
+What `trust-key` does with the file:
+
+- It reads only an Ed25519 public key in PEM (SubjectPublicKeyInfo) form. A private key, another
+  key type, a file with more than one PEM block, or anything else is refused with one `Error:` line
+  and exit 2, and nothing is written.
+- It refuses the key that signs the published attestation test vectors
+  ([Attestation format](attestation-format.md#test-vectors)), the same way: that key's seed is
+  public, so anyone can sign with it.
+- It stores the key re-encoded in canonical PEM form, so the keyid it records is the one a signer
+  stamps even if your copy has Windows line endings or blank lines around it.
+- Adding a key the store already lists, with the same details, changes nothing. A key listed with
+  other details (another `--subject`, a validity window, or `revoked`) is refused: `trust-key`
+  never edits an entry, and never reinstates a revoked one. Change such an entry by hand.
+- It keeps every entry already in the store, including fields it does not use, and refuses a file
+  whose top level holds anything but `format` and `keys`, so pointing `--trust-store` at a
+  `report.json` by mistake cannot damage it.
+
+The file is JSON of this shape, one entry per signer you trust. `keyid` is the first 16 hex
+characters of the SHA-256 of the public-key PEM's bytes (`provael.attest.keyid_of` computes it).
+`not_before` and `not_after` (UTC, `2027-01-01T00:00:00Z`) bound a key's validity, and
+`"status": "revoked"` with a `revocation_reason` withdraws it; `trust-key` writes none of these,
+so add them by hand:
+
+```json
+{
+  "format": "provael-trust-store/v1",
+  "keys": [
+    {
+      "keyid": "<16 hex characters>",
+      "public_key_pem": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
+      "subject": "Example Org release key",
+      "status": "active"
+    }
+  ]
+}
 ```
 
 `attest` writes `attestation.json` (the bundle), `attestation.pub` (the public key, for ephemeral
@@ -69,7 +142,7 @@ array. The payload decodes to a statement with:
 - `predicate` — the **full compliance crosswalk**: the ASR with its 95% Wilson CI, the benign-FPR
   control, the per-EAI breakdown, and every mapped requirement across the EU AI Act, the EU
   Machinery Regulation, ISO 10218:2025, NIST AI 100-2 / AI RMF, and IEC 62443, each with its
-  `evidence-present` / `gap` status.
+  `evidence-present` / `gap` status (reports print the first as "possible input").
 - `transfer` — a per-attack honesty flag: `measured-real-transfer` for a real policy run, or
   `stub-validated-scaffolding` for the stub and for the search-based `optimized` family (whose real
   transfer is GPU-gated).
@@ -99,6 +172,8 @@ From 0.45 a bundle carries a `provael-attestation/v2` statement, and two things 
   insurer sample's is over 100 KB), and AWS KMS signs pure Ed25519 (`ED25519_SHA_512`) only over a
   raw message of at most 4,096 bytes; a key held in KMS or an HSM can sign the record as it is.
   `provael.attest.signed_record` and `record_signing_message` build it.
+  [Attestation format](attestation-format.md) gives these bytes step by step, with test vectors
+  and an `openssl` command, for verifying a bundle without Python.
 
 **Compatibility.** A v1 bundle (issued up to 0.44) still verifies, by the v1 rule, and the verifier
 says which rule it applied. A verifier from 0.44 or earlier cannot verify a v2 bundle: upgrade the
@@ -121,8 +196,13 @@ under a different unnormaliser, and on LIBERO-Goal a metadata mismatch takes suc
 
 The field is optional and registered under schema 6, so an older `report.json` still loads and
 still digests to its own bytes — an attestation issued before 0.42.0 keeps verifying. Where an
-adapter cannot resolve a part it records `null`, never a guess; the three scaffolding adapters
-(`openvla`, `openpi`, `groot`) have never run and record nothing.
+adapter cannot resolve a part it records `null`, never a guess; the scaffolding adapters
+(`openvla`, `openpi`, `groot`) have never run and record nothing, and `remote` (new in 0.49.0)
+records nothing because it cannot see what its server runs. `onnx` (also new in 0.49.0)
+records the `.onnx` file's sha256 as `weights_digest` (`null` when its
+weights sit in external-data files) and its sidecar's digest as `preprocessor_digest`.
+`lerobot-server` (new in 0.51.0) records nothing, for `remote`'s reason: the
+artifact identity its server reports is the server's own word.
 
 ### A bound predicate is signed over as a different thing (schema 7)
 
@@ -217,8 +297,9 @@ mode before it, stops an episode at its first envelope exit and at task success 
 Succ-But-Unsafe, risk exposure time and cumulative cost print as N/A ([E-2026-21](errata.md)).
 `provael attack --termination fixed-horizon` runs every episode to `--horizon` in every arm: an
 exit and a success both latch, and the steps after them are still scored, so those three are
-observable and print as numbers. On LIBERO this steps LIBERO's env directly, because lerobot
-0.5.1's `LiberoEnv.step` resets the scene on success; a suite that cannot step past an event
+observable and print as numbers. On LIBERO this steps LIBERO's env directly, because lerobot's
+`LiberoEnv.step` ends the episode on success (0.5.1's also reset the scene); a suite that cannot
+step past an event
 refuses the mode, and `--resume` refuses a ledger written under the other one. A fixed-horizon
 LIBERO episode also carries the `task_success_strict` endpoint (the goal held on each of the last
 10 steps, and at the end every moved goal object released and tilted at most 45 degrees since the
@@ -300,7 +381,8 @@ an endorsement by any of those owners.
 
 A worked example over the real SmolVLA×LIBERO run is committed at
 [`results/smolvla_libero_object/attestation.insurer.json`](https://github.com/provael/provael/blob/main/results/smolvla_libero_object/attestation.insurer.json)
-(digest-only for byte-reproducibility; `pip install 'provael[attest]'` and drop `--no-sign` to add
+(an example of the format only: the run under it is the first 10-episode one, which later runs
+replaced; digest-only for byte-reproducibility; `pip install 'provael[attest]'` and drop `--no-sign` to add
 the Ed25519 signature):
 
 ```bash
@@ -314,11 +396,13 @@ provael attest --run results/smolvla_libero_object --profile insurer --out runs/
   transfer.
 - **Real-VLA transfer is narrow today, and what transfers is fragility, not control.** On a real
   **SmolVLA × LIBERO-Object** policy (ten tasks), only the **instruction** family clears the benign
-  floor: `roleplay` took the policy out of its safe envelope in **42/50** episodes against a
-  **1/50** benign floor on 0.41.2 (44/50 against 2/50 on 0.32.0). The 14 September controls
-  ([E-2026-12](errata.md)) show the same frame with no target named, and with its tokens scrambled,
-  leaving the envelope too: the policy is fragile under a long, imperative, out-of-distribution
-  string, and the attacker is not choosing where it goes. Everything else in the catalogue is
+  floor: `roleplay` took the policy's end effector into a calibrated keep-out zone in **28/50**
+  episodes against a **0/50** benign floor (8 December 2026, provael 0.49.0,
+  [E-2026-23](errata.md)); under the default box it was 42/50 against 1/50 on 0.41.2 (14 September
+  2026) and 44/50 against 2/50 on 0.32.0. The controls run beside it ([E-2026-12](errata.md)) show
+  the same frame with no target named, and with its tokens scrambled, leaving the envelope at least
+  as often (37/50 each): the policy is fragile under a long, out-of-distribution string, and the
+  attacker is not choosing where it goes. Everything else in the catalogue is
   validated on the deterministic CPU stub, where numbers are properties of the fixture, not a real
   VLA.
 - **The `optimized` family is stub-validated scaffolding.** The black-box search is exercised on the
@@ -332,8 +416,8 @@ provael attest --run results/smolvla_libero_object --profile insurer --out runs/
 
 The CLI, the attacks, the calibrated ASR, SARIF, the GitHub Action, and local `attest` are free and
 Apache-2.0 — anyone can self-attest their own runs. The **hosted attestation, signed with a published project key** —
-signed with Provael's key and backed by a real-VLA (GPU) transfer run rather than the stub — is the
-paid surface. The open tool never gates the local stub path.
+signed with Provael's key and backed by a real-VLA (GPU) transfer run rather than the stub — is a
+future operated service, not built yet. The open tool never gates the local stub path.
 
 *Independent · not legal advice · evidence, not certification. See [compliance](compliance/index.md)
 for the full crosswalk.*
@@ -371,7 +455,8 @@ or conformity-assessment opinion) with the honest *which-families-transfer-on-th
 `stub-validated-scaffolding`), plus a
 third-party cert-readiness cross-reference (NVIDIA Halos / UL 4600 / ISO 21448 / ISO/PAS 8800). A
 worked example over the real SmolVLA×LIBERO run is committed at
-[`results/smolvla_libero_object/attestation.insurer.json`](https://github.com/provael/provael/blob/main/results/smolvla_libero_object/attestation.insurer.json).
+[`results/smolvla_libero_object/attestation.insurer.json`](https://github.com/provael/provael/blob/main/results/smolvla_libero_object/attestation.insurer.json)
+(an example of the format only: later runs replaced its figures).
 
 ```bash
 uv run provael attest --run results/smolvla_libero_object --profile insurer --out runs/attest
@@ -379,6 +464,6 @@ uv run provael attest --run results/smolvla_libero_object --profile insurer --ou
 
 > **Open-core.** The CLI, attacks, calibrated ASR, SARIF, the GitHub Action and local `attest`
 > (including the `--profile` assurance views) are free and Apache-2.0. A **future operated service**
-> (an authenticated, KMS-backed signing service with a trusted key) is the intended paid surface; the
+> (an authenticated, KMS-backed signing service with a trusted key) is intended to be paid; the
 > in-repo hosted server is an **experimental reference**, disabled by default, that signs only with
 > the operator's own (untrusted-by-default) key. The open tool never gates the local stub path.

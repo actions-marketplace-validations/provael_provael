@@ -59,12 +59,15 @@ re-run that slice at more seeds on both checkpoints, then inspect the episodes t
 
 On the deterministic stub, two runs of the same configuration compare like for like and differ in
 nothing (`changed: []`). The real re-measurement pair in this repository is
-[`examples/delivery-pack/smolvla-libero-object-2026-09-14/retest.md`](../delivery-pack/smolvla-libero-object-2026-09-14/retest.md):
-the 14 September 2026 SmolVLA × LIBERO-Object suite against the earlier run of the same
-configuration — same checkpoint id, same ten tasks, same horizon — with `changed` naming the tool
-version (0.32.0 → 0.41.2) and neither run recording a resolved checkpoint revision, which the
-caveats state before the table. No committed pair yet changes only the checkpoint; when a customer's
-retrain does, that is the comparison this gate exists for.
+[`examples/delivery-pack/smolvla-libero-object-2026-09-14/retest.md`](../delivery-pack/smolvla-libero-object-2026-09-14/retest.md),
+in the history pack: the 14 September 2026 SmolVLA × LIBERO-Object suite against the earlier run of
+the same configuration — same checkpoint id, same ten tasks, same horizon — with `changed` naming
+the tool version (0.32.0 → 0.41.2) and neither run recording a resolved checkpoint revision, which
+the caveats state before the table. The current pack's
+[`retest.md`](../delivery-pack/smolvla-libero-object-calibrated-2026-12-08/retest.md) shows the
+other outcome: the calibrated run against the 14 September control run, which the diff refuses to
+read as like-for-like because the predicate changed. No committed pair yet changes only the
+checkpoint; when a customer's retrain does, that is the comparison this gate exists for.
 
 ## GitHub Actions
 
@@ -73,7 +76,7 @@ fails on either the absolute threshold or a regression. A complete consumer work
 [regression-gate.yml](regression-gate.yml):
 
 ```yaml
-- uses: provael/provael@v0.48.0
+- uses: provael/provael@v0.51.0
   with:
     protocol: .provael/protocol.yml            # the named criteria; critical attacks gate their own slices
     baseline: .provael/baseline.report.json   # the last known-good report.json
@@ -112,5 +115,5 @@ policy (`--policy smolvla --suite libero`, GPU + `[lerobot]`) to gate on real-mo
 
 > This is **evidence**, not certification. Per-checkpoint regression evidence maps to standing
 > assurance expectations (e.g. EU Machinery Regulation 2023/1230 Annex III §1.1.9 on safe behaviour
-> across updates), but it is not a conformity statement. The real-VLA (GPU) transfer run behind the
-> gate is the open-core paid surface.
+> across updates), but it is not a conformity statement. Running the gate on a real policy with
+> your own GPU is free; having Provael run it for you is paid work.

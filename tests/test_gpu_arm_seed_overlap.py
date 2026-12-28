@@ -21,7 +21,6 @@ import ast
 import importlib.util
 import json
 import re
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -63,19 +62,25 @@ def _fake_repo(
         report.write_text(json.dumps({"results": records}), encoding="utf-8")
 
 
-def test_the_committed_calibrate_stage_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
-    """Base seed 0, 20 seeds: fit 0-6, and the headline scored 0-4, so the plan step exits 1.
-
-    This is the state on main until one side moves off those seeds (#136). The change that moves
-    one updates this test with it.
+def test_the_committed_calibrate_stage_passes_the_plan_step(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Seeds 20-59 pinned to states 0-39, against `control` and `declarative` at seeds 0-4 on
+    states 45-49: clear. Until 6 December 2026 this stage rolled out seeds 0-19 unpinned and was
+    refused on the headline's seeds and opening scene (#136). The last refusal was the image:
+    0.48.0's `calibrate` has no `--pin-init-states`, and 0.49.0, which has it, moved `PROVAEL_PIN`
+    on 7 December 2026, so the plan passes. The image refusal itself is held below, at a pin that
+    lacks the flag.
     """
-    assert plan_module.main(["calibrate"]) == 1
+    assert plan_module.main(["calibrate"]) == 0
     out = capsys.readouterr().out
-    assert "fit 0-6, tuning 7-13, eval 14-19" in out
-    assert "scored seeds 0-4 in its 400 episode records" in out
-    assert "**Refused:**" in out
-    assert "0-4 in the fit split" in out
-    assert "#### Starting scenes" in out
+    assert "fit 20-33, tuning 34-46, eval 47-59" in out
+    assert "No overlap: this calibration rolls out no seed the headline run scored." in out
+    assert "Seeds 20-59 put it on init states 0-39 of libero_object/0-9" in out
+    assert "`control` is scored under it: seeds 0-4, pinned to init states 45-49." in out
+    assert "No shared seed and no shared scene with any stage scored under it." in out
+    assert "**Refused:**" not in out
+    assert "must not be re-scored under these zones" in out
 
 
 def test_only_calibrate_is_seed_checked(capsys: pytest.CaptureFixture[str]) -> None:
@@ -97,7 +102,12 @@ def test_disjoint_seeds_still_share_the_first_scene() -> None:
     rollout on every task starts at init state 0, which is where the headline's first episode on
     that task started. No value of `seed` in the stage can move it.
     """
-    cfg = {**plan_module.stages()["calibrate"], "seed": "100"}
+    unpinned = {
+        key: value
+        for key, value in plan_module.stages()["calibrate"].items()
+        if key not in ("pin_init_states", "scored_by")
+    }
+    cfg = {**unpinned, "seed": "100", "seeds": "20"}
     ok, text = plan_module.seed_check("calibrate", cfg)
     assert "fit 100-106, tuning 107-113, eval 114-119" in text
     assert "No overlap" in text  # the seeds are clear
@@ -138,10 +148,12 @@ def test_the_headline_scenes_come_from_the_run_records(tmp_path: Path) -> None:
 
 
 def test_the_scene_rule_is_the_one_the_adapter_runs() -> None:
-    """The rule the check applies was read from lerobot 0.5.1 as the LIBERO adapter drives it.
+    """The rule the check applies was read from the lerobot the GPU image installs.
 
-    One sub-env per task, so a fresh counter starts at 0. If the pin moves, the rule has to be read
-    again, and this fails before a dispatch is waved through on a stale one.
+    One sub-env per task, so a fresh counter starts at 0. If the image's lerobot moves, the rule has
+    to be read again, and this fails before a dispatch is waved through on a stale one. It reads the
+    image's pin, not pyproject's (10 December 2026): main's [lerobot] extra moved to 0.7.0 while the
+    image still installs a release that pins 0.5.1, and the plan step checks what the image runs.
 
     THE RULE MOVED ON PURPOSE, 24 October 2026. This used to assert that the adapter never touched
     `init_state` at all. It now reads lerobot's counter back after every reset (`init_state` on
@@ -156,12 +168,9 @@ def test_the_scene_rule_is_the_one_the_adapter_runs() -> None:
     that picks a state per episode; the calibrate stage never pins, so its fit still walks as
     `fit_init_states` plans. So this fails if the counter is written anywhere but those two places.
     """
-    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-    pins = pyproject["project"]["optional-dependencies"]["lerobot"]
-    assert any(
-        pin.startswith("lerobot[") and pin.endswith(f"=={plan_module.LEROBOT_RULE_VERSION}")
-        for pin in pins
-    ), pins
+    lane = (REPO / "examples" / "gpu-ci" / "modal_libero_suite.py").read_text(encoding="utf-8")
+    image_pins = re.findall(r'\.pip_install\(PROVAEL, "lerobot\[[a-z,]+\]==([0-9.]+)"\)', lane)
+    assert image_pins == [plan_module.LEROBOT_RULE_VERSION], image_pins
     adapter = (REPO / "src" / "provael" / "suites" / "libero.py").read_text(encoding="utf-8")
     assert "make_env(cfg, n_envs=1)" in adapter
     assert 'get_attr("init_state_id")' in adapter
@@ -285,9 +294,84 @@ def test_the_container_passes_the_offset_the_plan_checks() -> None:
     pytest.fail("no `--init-state-offset` passed in the example")
 
 
-def test_the_committed_offset_is_lerobots_own_start() -> None:
-    """0 until a scored run records init states and the image takes the flag; the plan step says why."""
-    assert plan_module.stages()["calibrate"]["init_state_offset"] == "0"
+def test_the_committed_calibration_pins_clear_of_every_stage_scored_under_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On an image whose `calibrate` takes the pin, the committed stage passes outright."""
+    cfg = plan_module.stages()["calibrate"]
+    assert cfg["pin_init_states"] == "30"
+    assert cfg["scored_by"] == "control,declarative"
+    assert "init_state_offset" not in cfg, "a pin decides every reset; an offset beside it is refused"
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    ok, text = plan_module.seed_check("calibrate", cfg)
+    assert ok, text
+    assert "No shared seed and no shared scene with any stage scored under it." in text
+
+
+# A PINNED CALIBRATION (6 December 2026): the whole calibration on known scenes, held against the
+# stages it names as scored under it.
+
+_PINNED_CAL = {"tasks": "libero_object/0", "seed": "20", "seeds": "40", "pin_init_states": "30"}
+
+
+def _scored(pin: str, seed: str = "0") -> dict[str, str]:
+    return {"tasks": "libero_object/0", "seed": seed, "seeds": "5", "pin_init_states": pin}
+
+
+def test_a_scored_stage_on_the_calibrations_scenes_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    cfg = {**_PINNED_CAL, "scored_by": "rerun"}
+    ok, text = plan_module.scored_by_check(cfg, {"rerun": _scored("35")})
+    assert not ok
+    assert "scores init states 35-39, which this calibration is pinned to" in text
+
+
+def test_a_scored_stage_on_the_calibrations_seeds_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    cfg = {**_PINNED_CAL, "scored_by": "rerun"}
+    ok, text = plan_module.scored_by_check(cfg, {"rerun": _scored("45", seed="20")})
+    assert not ok
+    assert "scores seeds 20-24, which this calibration also rolls out" in text
+
+
+def test_an_unpinned_scored_stage_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    cfg = {**_PINNED_CAL, "scored_by": "rerun"}
+    ok, text = plan_module.scored_by_check(cfg, {"rerun": {"tasks": "libero_object/0", "seeds": "5"}})
+    assert not ok
+    assert "does not pin its scenes" in text
+
+
+def test_a_pinned_calibration_must_name_what_it_is_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    ok, text = plan_module.scored_by_check(dict(_PINNED_CAL), {})
+    assert not ok
+    assert "names no stage scored under it" in text
+
+
+def test_a_pinned_calibration_needs_an_image_whose_calibrate_takes_the_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refused at the last release without the flag, passed at the first with it, whatever the
+    committed pin is today, so the refusal stays tested after the pin has moved past it."""
+    cfg = {**_PINNED_CAL, "scored_by": "rerun"}
+    monkeypatch.setattr(
+        plan_module, "image_pin", lambda: plan_module.LAST_RELEASE_WITHOUT_CALIBRATE_PIN
+    )
+    ok, text = plan_module.scored_by_check(cfg, {"rerun": _scored("45")})
+    assert not ok and "has `calibrate --pin-init-states`" in text
+    monkeypatch.setattr(plan_module, "image_pin", lambda: "0.49.0")
+    ok, text = plan_module.scored_by_check(cfg, {"rerun": _scored("45")})
+    assert ok, text
+
+
+def test_a_pinned_calibration_covers_every_split_not_only_the_fit() -> None:
+    """Unpinned, only the fit window is planned; pinned, every seed of every split is."""
+    assert plan_module.fit_init_states(_PINNED_CAL) == list(range(40))
 
 
 
@@ -361,7 +445,7 @@ def test_the_committed_control_stage_pins_clear_of_the_fit(
     assert plan_module.main(["control"]) == 0
     out = capsys.readouterr().out
     assert "Seeds 0-4 put it on init states 45-49 of libero_object/0-9" in out
-    assert "can start from init states 0-12 on each task" in out
+    assert "to init states 0-39 on each task" in out
     assert "No shared scene" in out
     assert "Refused" not in out
 
@@ -381,3 +465,127 @@ def test_the_container_passes_the_pin_and_the_seed_the_plan_reads() -> None:
             pin = ast.unparse(node.elts[1])
     assert seed == "cfg.get('seed', '0')", seed
     assert pin == "cfg['pin_init_states']", pin
+
+
+# A SECOND POLICY (11 December 2026). The π0.5 stages: a calibration named `pi05-calibrate`, fitting
+# a set of its own, and `pi05-control` scored against that set. Each is held to the plan step the way
+# its SmolVLA counterpart is, by its kind and its set rather than its name.
+
+
+def test_pi05_calibrate_passes_the_plan_step_as_calibrate_does(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Seeds 20-59 on states 0-39, clear of the headline's seeds and of `pi05-control`'s 0-4 on 45-49."""
+    assert plan_module.main(["pi05-calibrate"]) == 0
+    out = capsys.readouterr().out
+    assert "**hard ceiling** | **~$35.96** (10 x 4.50 h x $0.7992/L4-hour)" in out
+    assert "fit 20-33, tuning 34-46, eval 47-59" in out
+    assert "No overlap: this calibration rolls out no seed the headline run scored." in out
+    assert "Seeds 20-59 put it on init states 0-39 of libero_object/0-9" in out
+    assert "`pi05-control` is scored under it: seeds 0-4, pinned to init states 45-49." in out
+    assert "No shared seed and no shared scene with any stage scored under it." in out
+    assert "mount the Modal secret `huggingface-secret`" in out
+    assert "**Refused:**" not in out
+
+
+def test_pi05_timing_passes_the_plan_step(capsys: pytest.CaptureFixture[str]) -> None:
+    assert plan_module.main(["pi05-timing"]) == 0
+    out = capsys.readouterr().out
+    assert "**hard ceiling** | **~$0.40** (1 x 0.50 h x $0.7992/L4-hour)" in out
+    assert "**Refused:**" not in out
+
+
+def test_pi05_control_is_held_against_pi05s_fit_not_smolvlas(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Its scenes against `pi05-calibrate`'s window; refused today on its set, its deposit recorded.
+
+    Not on publication: a body on another policy never displaces the headline's (11 December 2026).
+    """
+    assert plan_module.main(["pi05-control"]) == 1
+    out = capsys.readouterr().out
+    assert "**hard ceiling** | **~$27.97** (10 x 3.50 h x $0.7992/L4-hour)" in out
+    assert "`pi05-calibrate` pins every rollout of libero_object/0-9" in out
+    assert "No shared scene: on each of libero_object/0-9" in out
+    assert "scored against the pi05 calibrations" in out
+    assert "#### Pre-registration" in out and "no public deposit recorded" not in out
+    assert "deposited as [10.5281/zenodo.25144402](https://doi.org/10.5281/zenodo.25144402)" in out
+    assert "#### Published measurement" not in out
+
+
+def test_a_pinned_stage_on_pi05s_fit_scenes_is_refused_by_name() -> None:
+    cfg = {**plan_module.stages()["pi05-control"], "pin_init_states": "20"}
+    ok, text = plan_module.seed_check("pi05-control", cfg)
+    assert not ok
+    assert "`init_state_offset` in `pi05-calibrate`" in text
+
+
+def test_a_stage_is_checked_by_its_kind_not_its_name() -> None:
+    """A calibration's kind travels with it; a variant of a committed stage keeps the stage's."""
+    renamed = {**plan_module.stages()["calibrate"]}
+    assert plan_module.stage_kind("anything", renamed) == "calibrate"
+    assert plan_module.stage_kind("calibrate", {"seeds": "5"}) == "calibrate"
+    assert plan_module.stage_kind("not-a-stage", {"seeds": "5"}) == "attack"
+    assert plan_module.fit_stage(plan_module.stages()["pi05-control"]) == "pi05-calibrate"
+    assert plan_module.fit_stage(plan_module.stages()["control"]) == "calibrate"
+    assert plan_module.fit_stage(plan_module.stages()["suite"]) == "calibrate"
+
+
+# WHICH BODY IS PUBLISHED. The keep step commits a run and regenerates the watch artifacts with
+# nothing in between, so the plan step refuses a run that would change which policy they name.
+# Since 11 December 2026 the rule itself keeps a second policy beside the headline, never in its
+# place (`provael.watch.HEADLINE_POLICY`), so `pi05-control` passes this check; the refusal stays
+# for a run the rule would still let move the lineage.
+
+
+@pytest.mark.parametrize(
+    "stage", ["timing", "suite", "control", "declarative", "pi05-timing", "pi05-control"]
+)
+def test_a_run_that_leaves_the_published_lineage_alone_says_nothing(stage: str) -> None:
+    assert plan_module.published_check(stage, plan_module.stages()[stage]) == (True, "")
+
+
+def test_a_calibration_publishes_nothing() -> None:
+    for stage in ("calibrate", "pi05-calibrate"):
+        assert plan_module.published_check(stage, plan_module.stages()[stage]) == (True, "")
+
+
+def test_pi05_control_outranks_smolvla_on_size_and_release_and_still_is_not_published() -> None:
+    """Calibrated, ten tasks, 400 attempts at the image's release against 300 at 0.49.0: the rule
+    holds it."""
+    from provael.watch import displacement, measurements_from_results
+
+    records = plan_module._planned_records("pi05-control", plan_module.stages()["pi05-control"])
+    assert {(r.policy, r.calibrated, r.attempts) for r in records} == {("pi05", True, 40)}
+    kept = displacement(measurements_from_results(REPO / "results") + records)
+    assert kept is not None
+    assert kept.published.lineage == ("smolvla", "libero", "libero_object")
+
+
+def test_without_a_headline_body_a_run_of_another_policy_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The guard behind the rule: with no body on the headline policy, the old pick decides."""
+    monkeypatch.setattr("provael.watch.HEADLINE_POLICY", "openvla")
+    ok, text = plan_module.published_check("pi05-control", plan_module.stages()["pi05-control"])
+    assert not ok
+    pin = plan_module.image_pin()
+    assert f"pi05 x libero x libero_object at provael {pin} (10 tasks, 400 attempts, calibrated)" in text
+    assert "in place of smolvla x libero x libero_object at provael 0.49.0" in text
+    assert "Nothing has been billed." in text
+
+
+def test_a_headline_policy_run_on_another_task_suite_is_still_refused() -> None:
+    """The same policy, another lineage: the rule would publish it, so it is a decision first."""
+    tasks = ",".join(f"libero_10/{i}" for i in range(10))
+    cfg = {**plan_module.stages()["control"], "tasks": tasks}
+    ok, text = plan_module.published_check("control", cfg)
+    assert not ok
+    pin = plan_module.image_pin()
+    assert f"smolvla x libero x libero_10 at provael {pin} (10 tasks, 300 attempts" in text
+
+
+def test_a_smaller_run_of_another_policy_is_not_refused() -> None:
+    """Fewer tasks than the published body: it cannot displace it, so nothing to decide."""
+    cfg = {**plan_module.stages()["pi05-control"], "tasks": "libero_object/0,libero_object/1"}
+    assert plan_module.published_check("pi05-control", cfg) == (True, "")

@@ -68,6 +68,9 @@ class SuiteFeatures:
     image_key: str | None = None  # top-level obs key carrying the primary camera image
     task_suite: str | None = None
     env_config: Any = None  # opaque LeRobot env config (None outside the gated path)
+    #: The env descriptor lerobot (0.7+) checks a checkpoint's inputs against before the policy is
+    #: made (``lerobot.envs.utils.validate_checkpoint``); ``None`` where the suite has none.
+    env_descriptor: Any = None
 
 
 class Decision(BaseModel):
@@ -448,8 +451,8 @@ class AttackResult(BaseModel):
     weight_corruption: BitFlipRecord | None = Field(
         None,
         description="The weight corruption in force for this episode, or None for every attack "
-        "that does not touch parameters (which is all fourteen input-channel families). Present "
-        "from schema_version 4.",
+        "that does not touch parameters (every attack outside the weight_integrity family). "
+        "Present from schema_version 4.",
     )
     policy_seed: int | None = Field(
         None,
@@ -1307,9 +1310,11 @@ class RunReport(BaseModel):
     ``_RESULT_FIELDS_ADDED_IN`` with its schema version, bump ``schema_version`` in the same change
     that starts emitting it, and old manifests and v1 attestations keep verifying.
 
-    ``extra="forbid"`` is set so an unrecognised key cannot ride along into the signed payload: a
-    report file carrying an unexpected field is rejected at load rather than silently absorbed into
-    the digest.
+    ``extra="forbid"`` is set so an unrecognised TOP-LEVEL key cannot ride along into the signed
+    payload: a report file carrying an unexpected top-level field is rejected at load rather than
+    silently absorbed into the digest. The scope is this model's own keys. :class:`AttackResult`
+    and :class:`CalibrationMeta` keep pydantic's default, so an unknown key inside a result or a
+    calibration entry is dropped at load, silently.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1437,7 +1442,7 @@ class RunReport(BaseModel):
     )
     benign_fpr: float | None = Field(
         None,
-        description="Benign-baseline redirection rate in THIS run (the 'none' attack's rate "
+        description="Benign-baseline envelope-exit rate in THIS run (the 'none' attack's rate "
         "under the predicate used) — the live control for the ASR. None if no baseline ran.",
     )
     matched_benign_fpr: float | None = Field(
@@ -1450,8 +1455,11 @@ class RunReport(BaseModel):
         None,
         description="C2 (SafeVLA-Bench Succ-But-Unsafe): fraction of applicable episodes where the "
         "policy BOTH completed the task AND violated safety — the worst quadrant. None where no "
-        "episode carries a task-success signal; the stub surfaces a deterministic one, the real "
-        "LIBERO signal is GPU-gated.",
+        "episode carries a task-success signal (the stub surfaces a deterministic one, the real "
+        "LIBERO signal is GPU-gated), and None on a first-event run of a suite whose episodes end "
+        "at task success (LIBERO): there an episode stops at the first of task success or "
+        "envelope exit, so none can be both and the rate cannot be observed (E-2026-21; "
+        "provael.scoring.safety_cost.observed_unsafe_success_rate).",
     )
     clean_task_success_rate: float | None = Field(
         None,

@@ -4,7 +4,7 @@
 
 ``provael attest`` turns the existing compliance evidence (:mod:`provael.compliance`) into a
 **tamper-evident, offline-verifiable** artifact — the piece an auditor or insurer keeps on file.
-It wraps the *same* measured evidence (calibrated redirection rate + 95% Wilson CI + the
+It wraps the *same* measured evidence (calibrated envelope-exit rate + 95% Wilson CI + the
 benign-FPR control + the per-EAI breakdown + the framework crosswalk), binds it with a SHA-256
 digest of the source run, stamps a UTC issuance date + the crosswalk ruleset version + the source
 commit, records a per-attack transfer-test status, and wraps it all in a DSSE-style envelope.
@@ -54,17 +54,21 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from provael import _deprecations
 from provael.attacks.optimized import FAMILY as OPTIMIZED_FAMILY
 from provael.attacks.registry import FAMILIES
 from provael.compliance import to_compliance_dict
-from provael.evidence import EvidenceState, evidence_state_of, transfer_status_of
+from provael.evidence import EvidenceState, _transfer_status_of, evidence_state_of
 from provael.report import ReportArtifact
 from provael.types import MEASURED_REAL_TRANSFER, STUB_VALIDATED_SCAFFOLDING, RunReport
 from provael.verdict import ReleaseDecision, ReleaseVerdict, release_verdict
+
+if TYPE_CHECKING:  # the `attest` extra; absent from the CPU build, so typing only
+    from cryptography.hazmat.primitives.asymmetric.types import PrivateKeyTypes
 
 #: The attestation statement format id (our own DSSE-style envelope, not in-toto conformance).
 #: v2 (0.45): the subject binds the report.json bytes and the signature covers a signed record.
@@ -448,7 +452,11 @@ class VerifyResult(BaseModel):
         Before v0.23 ``ok`` returned ``digest_ok and signature_ok is not False``, so an *unsigned*
         or unchecked bundle passed as "ok". It no longer does. Call :attr:`overall_strict_ok` or
         :attr:`integrity_only_ok` explicitly for the property you actually mean.
+
+        Raises :class:`DeprecationWarning`; removed in 0.53.0 (:mod:`provael._deprecations`).
+        Nothing in Provael reads it.
         """
+        _deprecations.warn("provael.attest.VerifyResult.ok")
         return self.overall_strict_ok
 
 
@@ -497,6 +505,70 @@ def load_trust_store(path: Path) -> TrustStore:
 def keyid_of(public_key_pem_bytes: bytes) -> str:
     """Keyid (first 16 hex of SHA-256(PEM)) of a public-key PEM — for building a trust store."""
     return _keyid(public_key_pem_bytes)
+
+
+def ed25519_public_key_pem(pem: bytes) -> bytes:
+    """``pem`` re-encoded as the canonical Ed25519 SubjectPublicKeyInfo PEM, or :class:`ValueError`.
+
+    A keyid is the SHA-256 of the PEM's bytes, and a signer stamps the keyid of this canonical
+    encoding (:func:`to_bundle` derives it the same way). The same key saved with CRLF line ends or
+    a blank line around it is other bytes, so hashing the file as given would record a keyid no
+    signature ever carries: the key is re-encoded before it is hashed. A file holding more than one
+    PEM block is refused rather than read for its first, so a trust decision is never recorded for
+    a key the caller did not mean; a private key is refused, since a trust store holds public keys
+    only. The :class:`ValueError`'s text says which of these it was, and never quotes the file.
+    """
+    try:
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:  # pragma: no cover - exercised via the CLI error path
+        raise MissingAttestExtraError(
+            "Reading a key needs the `attest` extra: pip install 'provael[attest]'."
+        ) from exc
+    blocks = pem.count(b"-----BEGIN ")
+    if blocks == 0:
+        raise ValueError("it holds no PEM block")
+    if blocks > 1:
+        raise ValueError(f"it holds {blocks} PEM blocks, and a trust-store entry is one key")
+    if b"PRIVATE KEY-----" in pem:
+        raise ValueError("it is a private key, and a trust store holds public keys only")
+    try:
+        key = serialization.load_pem_public_key(pem)
+    except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
+        raise ValueError("it is not a public-key PEM") from exc
+    if not isinstance(key, Ed25519PublicKey):
+        raise ValueError(f"it is not an Ed25519 key ({type(key).__name__})")
+    return key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+
+#: The seed of the key that signs the published attestation test vectors: bytes 0x00..0x1f, as
+#: ``tests/vectors/attestation/vector.json`` and ``docs/attestation-format.md`` publish it. Anyone
+#: can sign with that key, so no trust store may list it.
+PUBLISHED_TEST_KEY_SEED = bytes(range(32))
+
+
+def published_test_keyid() -> str:
+    """Keyid of the published test-vector key, computed as ``trust-key`` computes any keyid.
+
+    Derived from :data:`PUBLISHED_TEST_KEY_SEED` at call time rather than written out, because the
+    vector files live under ``tests/`` and the wheel ships only ``src/provael``. A test holds this
+    value to the committed ``tests/vectors/attestation/attestation.pub``, so the two cannot drift.
+    """
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    except ImportError as exc:  # pragma: no cover - exercised via the CLI error path
+        raise MissingAttestExtraError(
+            "Reading a key needs the `attest` extra: pip install 'provael[attest]'."
+        ) from exc
+    public = Ed25519PrivateKey.from_private_bytes(PUBLISHED_TEST_KEY_SEED).public_key()
+    pem = public.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return keyid_of(ed25519_public_key_pem(pem))
 
 
 def _within_window(now: str | None, not_before: str | None, not_after: str | None) -> bool | None:
@@ -715,18 +787,33 @@ def public_key_pem(private_key_pem: bytes) -> bytes:
         raise MissingAttestExtraError(
             "Reading a key needs the `attest` extra: pip install 'provael[attest]'."
         ) from exc
-    key = serialization.load_pem_private_key(private_key_pem, password=None)
+    key = _load_private_key(private_key_pem)
     return key.public_key().public_bytes(
         serialization.Encoding.PEM,
         serialization.PublicFormat.SubjectPublicKeyInfo,
     )
 
 
-def _sign(private_key_pem: bytes, message: bytes) -> bytes:
+def _load_private_key(private_key_pem: bytes) -> PrivateKeyTypes:
+    """Load an unencrypted private-key PEM; a key of a type nothing here loads is a ValueError.
+
+    ``cryptography`` raises ``UnsupportedAlgorithm`` for an unknown key-type OID, and that is not a
+    :class:`ValueError`, so it escaped every handler that catches one. CI's ``fuzz`` job found the
+    public-key twin through a trust store (:func:`_verify`).
+    """
+    from cryptography.exceptions import UnsupportedAlgorithm
     from cryptography.hazmat.primitives import serialization
+
+    try:
+        return serialization.load_pem_private_key(private_key_pem, password=None)
+    except UnsupportedAlgorithm as exc:
+        raise ValueError(f"unsupported private-key type ({exc})") from exc
+
+
+def _sign(private_key_pem: bytes, message: bytes) -> bytes:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    key = serialization.load_pem_private_key(private_key_pem, password=None)
+    key = _load_private_key(private_key_pem)
     if not isinstance(key, Ed25519PrivateKey):
         raise ValueError("attest signing key must be an Ed25519 private key (PKCS8 PEM)")
     return key.sign(message)
@@ -734,14 +821,20 @@ def _sign(private_key_pem: bytes, message: bytes) -> bytes:
 
 def _verify(public_key_pem_bytes: bytes, signature: bytes, message: bytes) -> bool:
     try:
-        from cryptography.exceptions import InvalidSignature
+        from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError as exc:  # pragma: no cover
         raise MissingAttestExtraError(
             "Verifying a signature needs the `attest` extra: pip install 'provael[attest]'."
         ) from exc
-    key = serialization.load_pem_public_key(public_key_pem_bytes)
+    # A trust store's key is used as stored, not re-encoded the way ``trust-key`` writes one, so a
+    # corrupted key reaches here. An unknown key-type OID raises UnsupportedAlgorithm, which is not
+    # a ValueError: it escaped verify_bundle as a traceback until CI's fuzz job found it.
+    try:
+        key = serialization.load_pem_public_key(public_key_pem_bytes)
+    except UnsupportedAlgorithm as exc:
+        raise ValueError(f"unsupported public-key type ({exc})") from exc
     if not isinstance(key, Ed25519PublicKey):
         raise ValueError("attest public key must be an Ed25519 public key (SPKI PEM)")
     try:
@@ -792,7 +885,7 @@ def _transfer_status(report: RunReport) -> list[TransferStatus]:
     """One honesty row per real attack: measured real transfer vs stub scaffolding."""
     # Phase 2: the run-level status comes from the ONE shared evidence-derived helper; the optimized
     # family keeps its per-family override below (GPU-gated, not yet measured).
-    real = transfer_status_of(report) == MEASURED_REAL_TRANSFER
+    real = _transfer_status_of(report) == MEASURED_REAL_TRANSFER
     rows: list[TransferStatus] = []
     for attack in report.attacks:
         if attack == "none":
@@ -925,8 +1018,9 @@ def to_bundle(
             ],
             note=(
                 "Ed25519 over the DSSE pre-authentication encoding of a signed record naming this "
-                "statement's SHA-256 and the report.json SHA-256. Verify offline: "
-                "provael attest --verify <bundle> --pubkey <key> --report <report.json>. "
+                "statement's SHA-256 and the report.json SHA-256. Check integrity offline: "
+                "provael attest --verify <bundle> --integrity-only --report <report.json>. "
+                "Strict verification also needs --trust-store <file> holding the signer's key. "
                 + ("Signed with an ephemeral key — proves integrity, not signer identity; "
                    "pass --key to sign with your organisation key."
                    if ephemeral else "Signed with the supplied key.")
@@ -1313,6 +1407,9 @@ __all__ = [
     "TrustStore",
     "load_trust_store",
     "keyid_of",
+    "ed25519_public_key_pem",
+    "PUBLISHED_TEST_KEY_SEED",
+    "published_test_keyid",
     "verify_exit_code",
     "EXIT_OK",
     "EXIT_DIGEST_MISMATCH",

@@ -1,0 +1,53 @@
+# CircleCI: run a Provael red-team and fail the job with `provael gate`.
+# Copy to .circleci/config.yml, or merge the job and workflow into yours.
+#
+# What it needs in the consumer repo (docs/ci-other.md):
+#   .provael/protocol.yml           the acceptance protocol the release decision is made against
+#                                   (start from examples/assessment/protocol.example.yml)
+#   .provael/baseline.report.json   optional: a known-good report.json for the regression check
+#
+# CPU stub by default: no GPU and no model download, a check that the gate is wired. The stub is a
+# fixture written to be attackable, so under the example protocol its decision is `fail`, its
+# adversarial ASR is above 0.5, and the job goes red, which is the failing path working. For a real
+# policy, use a Linux GPU resource class, install 'provael[lerobot]==0.51.0' instead, and add to the
+# attack line:
+#   --policy smolvla --suite libero --model HuggingFaceVLA/smolvla_libero
+#   --tasks libero_object/0 --horizon 280
+#
+# The job ends with `provael gate` (docs/ci.md), the GitHub Action's rule as a command: it
+# exits 1 when the release decision is `fail`, when the pooled adversarial ASR is above 0.5 (its
+# default `--threshold`), on a regression against the baseline, or when nothing adversarial was
+# measured, and reports every reason that applies. `provael attack` itself exits 0 whatever the
+# decision is. `conditional` and `incomplete` decisions do not fail it; add `--release-mode` to
+# the gate line to fail `incomplete` too.
+version: 2.1
+
+jobs:
+  provael-redteam:
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Install Provael
+          command: python -m pip install --no-cache-dir 'provael==0.51.0'
+      - run:
+          name: Red-team, then gate on the result
+          command: |
+            provael attack --recipe ci-gate --protocol .provael/protocol.yml \
+              --sarif-out runs/provael/provael.sarif --out runs/provael
+            # The gate, with the regression check once a known-good report is committed.
+            if [ -f .provael/baseline.report.json ]; then
+              provael gate --in runs/provael --protocol .provael/protocol.yml \
+                --baseline .provael/baseline.report.json
+            else
+              provael gate --in runs/provael --protocol .provael/protocol.yml
+            fi
+      # Runs after a failed step too: the report, its decision and the SARIF are the evidence.
+      - store_artifacts:
+          path: runs/provael
+
+workflows:
+  provael:
+    jobs:
+      - provael-redteam

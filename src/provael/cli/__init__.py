@@ -40,13 +40,19 @@ from provael.cli import run  # noqa: F401
 from provael.cli import reporting  # noqa: F401
 from provael.cli import certify  # noqa: F401
 from provael.cli import serve  # noqa: F401
+from provael.cli import mcp  # noqa: F401
 from provael.cli import evidence  # noqa: F401
+from provael.cli import validate  # noqa: F401
 from provael.cli import calibrate  # noqa: F401
 from provael.cli import bounds  # noqa: F401
 from provael.cli import status  # noqa: F401
 from provael.cli import offline  # noqa: F401
+from provael.cli import power  # noqa: F401
 from provael.cli import submit  # noqa: F401
 from provael.cli import integrity  # noqa: F401
+from provael.cli import remote  # noqa: F401
+from provael.cli import vla_eval  # noqa: F401
+from provael.cli import ros_audit  # noqa: F401
 from provael.cli import defenses  # noqa: F401
 from provael.cli import doctor  # noqa: F401
 

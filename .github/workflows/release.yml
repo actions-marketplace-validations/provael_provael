@@ -2,7 +2,8 @@ name: Release
 
 # Tag-triggered release: build sdist + wheel, publish to PyPI via OIDC TRUSTED
 # PUBLISHING (no API token stored anywhere), then cut a GitHub Release from the
-# CHANGELOG.
+# CHANGELOG, then build, push and sign the container images (docker-publish.yml, called
+# as the last job, so a tag refused here gets no image).
 #
 # CADENCE (decided 20 September 2026, docs/roadmap.md "The freeze"): one minor every two to four
 # weeks, patch releases only for correctness. Fifty-seven releases in fourteen weeks made every
@@ -61,7 +62,8 @@ jobs:
     name: ruff + mypy + pytest (CPU, no lerobot)
     needs: changelog-gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25, not 15 (13 December 2026): the same suite as ci.yml's check job; 10m10s on the v0.51.0 tag.
+    timeout-minutes: 25
     permissions:
       contents: read  # only to check out the tagged tree
     steps:
@@ -76,10 +78,15 @@ jobs:
           # its own checkout and was missed, so v0.26.0 was the first release to hit it.
           fetch-depth: 0
       - name: Install uv (pinned Python 3.12)
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-          enable-cache: true
+          # No cache in a release (zizmor: cache-poisoning). A cache entry is written by whatever
+          # ran before this tag, and what this workflow builds goes to PyPI, where a version can
+          # never be replaced. The other two setup-uv steps below say `false` as well: setup-uv's
+          # `auto` default skips the cache on a tag push today, and a Dependabot bump could change
+          # what `auto` means without a line of this file moving.
+          enable-cache: false
       - name: Sync core + dev (no extras)
         run: uv sync --locked
       - name: Lint (ruff)
@@ -92,6 +99,18 @@ jobs:
         run: uv run mypy src scripts/action
       - name: Test (pytest, CPU only)
         run: uv run pytest -q
+      # THE VEX IS CHECKED HERE, BEFORE ANYTHING IRREVERSIBLE. vex/provael.openvex.json is attached
+      # to the GitHub release, which github-release creates AFTER publish-pypi: a refusal there
+      # would leave a version on PyPI (which can never be re-uploaded) and no release beside it,
+      # and a re-run would refuse again. So the refusal lives in the job publish-pypi waits for.
+      # --check refuses a file that disagrees with .github/pip-audit-extras-allowlist.toml or names
+      # another version than this tree; --refuse-lapsed-review refuses one whose review date has
+      # passed, since a lapsed review is not an analysis anyone stands behind today. Once a
+      # review_by passes, every tag stops here, before PyPI, until that entry is re-read (ci.yml's
+      # audit job goes red the same day). tests/test_vex.py holds this step to a job publish-pypi
+      # needs.
+      - name: OpenVEX matches the allow-list, and no review has lapsed
+        run: uv run python scripts/gen_vex.py --check --refuse-lapsed-review
       - name: Tag matches the packaged version
         # Catches the classic release slip: tagging v0.25.0 while __init__.py still says 0.24.0.
         run: |
@@ -113,9 +132,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Install uv (Python 3.12)
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: false  # no cache in a release; see the check job
       - name: Build distributions
         run: uv build
       - name: Check metadata
@@ -181,14 +201,27 @@ jobs:
             exit 1
           fi
       - name: Install uv (Python 3.12)
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: false  # no cache in a release; see the check job
+      # OPENVEX FOR THE DEPENDENCY ADVISORIES CI KNOWS ABOUT. vex/provael.openvex.json states, for
+      # each advisory on the reviewed allow-list (.github/pip-audit-extras-allowlist.toml), whether
+      # this release is affected, in a form a VEX-aware scanner reads. The `check` job already
+      # refused a stale file or a lapsed review on this same tag, before PyPI; this step only
+      # copies. Staged into dist/ before the checksums, so SHA256SUMS, the attestation and a cosign
+      # bundle all cover it.
+      - name: Stage the OpenVEX document
+        run: |
+          set -euo pipefail
+          test -s vex/provael.openvex.json
+          cp vex/provael.openvex.json "dist/provael-${GITHUB_REF_NAME#v}.openvex.json"
       - name: Generate CycloneDX SBOM + SHA-256 checksums
         run: |
           uv sync --locked --no-dev
           uvx --from cyclonedx-bom==7.4.0 cyclonedx-py environment .venv \
             --output-file dist/provael-sbom.cyclonedx.json
+          # *.json is the SBOM and the OpenVEX document.
           ( cd dist && sha256sum *.whl *.tar.gz *.json > SHA256SUMS )
       # Signed provenance for every release asset. PyPI already carries PEP 740 attestations for the
       # wheel and sdist (publish-pypi above); the GitHub release assets — the same files plus the
@@ -197,13 +230,37 @@ jobs:
       #   gh attestation verify <file> --repo provael/provael
       # and the attestation names the workflow, the tag and the commit that built it.
       - name: Attest release assets (SLSA build provenance)
+        id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/*.whl
             dist/*.tar.gz
             dist/provael-sbom.cyclonedx.json
+            dist/provael-*.openvex.json
             dist/SHA256SUMS
+      # THE SAME PROVENANCE, AS A FILE IN THE RELEASE. The attestation above is one Sigstore bundle
+      # over every subject, kept in GitHub's store; the action also writes it to disk (bundle-path:
+      # one JSON line, see actions/attest src/main.ts). OpenSSF Scorecard's Signed-Releases check
+      # gives a release 8 for a signature file and 10 only for a `*.intoto.jsonl` asset, and read
+      # 8 on each of 0.44.0 to 0.48.0 (30 Nov 2026). Copying the bundle beside the assets also lets
+      # a reader verify without GitHub's attestation API: `gh attestation verify <asset> --repo
+      # provael/provael --bundle provael-X.Y.Z.intoto.jsonl`. Nothing is re-signed here; it is the
+      # attestation, byte for byte.
+      - name: Attach the provenance bundle as provael-X.Y.Z.intoto.jsonl
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          out="dist/provael-${GITHUB_REF_NAME#v}.intoto.jsonl"
+          if [ ! -s "${BUNDLE}" ]; then
+            echo "::error::attest-build-provenance reported bundle-path '${BUNDLE}', which is missing or empty"
+            exit 1
+          fi
+          cp "${BUNDLE}" "${out}"
+          # One attestation over all the subjects, so one line, and that line must be JSON.
+          python3 -c 'import json, sys; rows = open(sys.argv[1], encoding="utf-8").read().splitlines(); assert len(rows) == 1, f"{len(rows)} lines"; json.loads(rows[0])' "${out}"
+          echo "attached ${out}"
       # A SIGNATURE FILE BESIDE EVERY ASSET. The attestation above lives in GitHub's attestation
       # store and is verified with `gh attestation verify`; nothing in the release's asset list
       # said "signed", which is what OpenSSF Scorecard's Signed-Releases check reads (it looks for
@@ -211,11 +268,12 @@ jobs:
       # a project whose product is signed evidence). So each asset is also signed keyless with
       # cosign through the same OIDC identity, and the Sigstore bundle is uploaded as
       # <asset>.sigstore.json. Two verification routes, one identity, both in the release notes.
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign every release asset (cosign keyless, Sigstore bundles)
         run: |
           set -euo pipefail
-          for asset in dist/*.whl dist/*.tar.gz dist/provael-sbom.cyclonedx.json dist/SHA256SUMS; do
+          for asset in dist/*.whl dist/*.tar.gz dist/provael-sbom.cyclonedx.json \
+            dist/provael-*.openvex.json dist/SHA256SUMS; do
             cosign sign-blob --yes --bundle "${asset}.sigstore.json" "$asset"
           done
           ls -1 dist/*.sigstore.json
@@ -232,24 +290,126 @@ jobs:
           Either route names the workflow, the tag and the commit that built the file:
 
           ```bash
-          # Sigstore bundle beside the asset (cosign >= 2.2)
+          # Sigstore bundle beside the asset. The bundles are the new Sigstore bundle format that
+          # cosign 3 writes: cosign 3.x reads it by default, cosign 2.4 or later needs
+          # --new-bundle-format, and earlier cosign has no flag for it.
           cosign verify-blob --bundle provael-X.Y.Z-py3-none-any.whl.sigstore.json \
-            --certificate-identity-regexp '^https://github.com/provael/provael/\.github/workflows/release\.yml@refs/tags/v' \
+            --certificate-identity-regexp '^https://github\.com/provael/provael/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             provael-X.Y.Z-py3-none-any.whl
 
           # GitHub build-provenance attestation
           gh attestation verify provael-X.Y.Z-py3-none-any.whl --repo provael/provael
+
+          # The same attestation, read from the release asset instead of GitHub's API
+          gh attestation verify provael-X.Y.Z-py3-none-any.whl --repo provael/provael \
+            --bundle provael-X.Y.Z.intoto.jsonl
           ```
 
           `SHA256SUMS` is signed the same way; `sha256sum -c SHA256SUMS` then checks the rest.
+          `provael-X.Y.Z.openvex.json` states, in OpenVEX, whether this release is affected by each
+          dependency advisory on the project's reviewed allow-list.
+
+          The container images are built once this release exists, by `docker-publish.yml`, which
+          this workflow calls as its last job, and each is signed and attested by digest:
+          `ghcr.io/provael/provael:X.Y.Z` (the CPU core, amd64 and arm64) and
+          `ghcr.io/provael/provael:X.Y.Z-gpu` (adds the `[lerobot]` extra on a CUDA 12.8 base,
+          amd64 only; built by CI and not run on a GPU by this project).
+          https://docs.provael.com/latest/verify-release/ has the commands.
           EOF
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # dist/* now includes the sdist + wheel, the CycloneDX SBOM, SHA256SUMS, and one
-          # .sigstore.json bundle beside each of them.
+          # dist/* now includes the sdist + wheel, the CycloneDX SBOM, the OpenVEX document,
+          # SHA256SUMS, one .sigstore.json bundle beside each of those, and the provenance bundle
+          # as provael-X.Y.Z.intoto.jsonl.
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --title "${GITHUB_REF_NAME}" \
             --notes-file release-notes.md
+
+  # THE MCP REGISTRY LISTING, ONLY FOR A RELEASE THAT EXISTS. `provael mcp` (the [mcp] extra) is
+  # listed in the official MCP Registry as io.github.provael/provael, described by server.json at the
+  # repository root. The registry checks the name twice: this job's GitHub OIDC token says it runs in
+  # the provael org, so no token or secret is stored anywhere, and PyPI's page for this exact version
+  # must carry the README's `mcp-name:` marker. That is why the job waits for the release (PyPI first,
+  # then the GitHub release), and why the first version it can list is the first released with the
+  # marker in its README. tests/test_mcp_registry.py holds server.json's name to the marker and both
+  # its versions to provael.__version__, so the release PR's search-and-replace has to reach it.
+  #
+  # Nothing waits for this job: a failure here leaves PyPI, the GitHub release and the images as they
+  # are, and re-running this one job lists the version. mcp-publisher is a pinned release, checked
+  # against its Sigstore bundle before it runs.
+  mcp-registry:
+    name: List in the MCP Registry
+    needs: github-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read   # check out server.json
+      id-token: write  # the registry's GitHub OIDC login, which grants io.github.provael/* only
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.37
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: server.json names this tag's version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for field in .version '.packages[0].version'; do
+            got="$(jq -r "${field}" server.json)"
+            if [ "${got}" != "${version}" ]; then
+              echo "::error::server.json ${field} is ${got}; this tag is ${version}."
+              exit 1
+            fi
+          done
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Download mcp-publisher and verify its signature
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "${archive}" "${base}/${archive}"
+          curl --fail --location --silent --show-error --output "${archive}.sigstore.json" "${base}/${archive}.sigstore.json"
+          cosign verify-blob \
+            --bundle "${archive}.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${archive}"
+          tar xzf "${archive}" mcp-publisher
+          rm -f "${archive}" "${archive}.sigstore.json"
+      - name: Log in with this job's OIDC token
+        run: ./mcp-publisher login github-oidc
+      - name: Publish server.json
+        # PyPI can take a few minutes to serve a new version's page everywhere, and the registry reads
+        # the marker from it, so a refusal is retried before the job fails.
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if ./mcp-publisher publish; then
+              exit 0
+            fi
+            echo "::warning::publish attempt ${attempt} refused; retrying in 60 s"
+            sleep 60
+          done
+          echo "::error::the MCP Registry refused server.json five times; re-run this job."
+          exit 1
+
+  # THE CONTAINER IMAGES, LAST, AND ONLY FOR A TAG THIS WORKFLOW CUT. docker-publish.yml used to run
+  # on the tag push itself, beside this workflow, so a tag the changelog gate or the test suite
+  # refused still got an image built, pushed and signed. It is now a reusable workflow called from
+  # here, after github-release, so an image exists only for a release that does. Its header says why
+  # `workflow_call` rather than `release: published` (which GITHUB_TOKEN's release never fires) or
+  # `workflow_run` (main's context, so the certificate would stop naming the tag).
+  #
+  # These four scopes are a ceiling, not a grant: each job in docker-publish.yml declares its own
+  # permissions, and only its two signing jobs hold id-token or attestations. No `secrets: inherit`;
+  # the called workflow gets GITHUB_TOKEN on its own, and needs nothing else.
+  image:
+    name: Container images (docker-publish.yml)
+    needs: github-release
+    permissions:
+      contents: read       # check out the tagged tree; read back the release just created
+      packages: write      # push the images, their signatures and attestations to GHCR
+      id-token: write      # keyless signing in docker-publish.yml's two sign jobs only
+      attestations: write  # the image attestations, in GitHub's store
+    uses: ./.github/workflows/docker-publish.yml
